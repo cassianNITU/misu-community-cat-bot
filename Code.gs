@@ -643,24 +643,36 @@ function callGemini_(apiKey, userText, incoming, cfg, snapshot, esteAutorizat, l
     generationConfig: generationConfig
   };
 
-  const resp = UrlFetchApp.fetch(url, {
+  const fetchOpts = {
     method: 'post',
     contentType: 'application/json',
     headers: { 'x-goog-api-key': String(apiKey).trim() },
     payload: JSON.stringify(payload),
     muteHttpExceptions: true
-  });
+  };
 
-  const code = resp.getResponseCode();
+  let resp = UrlFetchApp.fetch(url, fetchOpts);
+  let code = resp.getResponseCode();
+  if (code === 429 || code >= 500) {
+    // Brief retry for free-tier RPM bursts or transient 5xx
+    if (typeof Utilities !== 'undefined' && typeof Utilities.sleep === 'function') {
+      Utilities.sleep(1200);
+    }
+    resp = UrlFetchApp.fetch(url, fetchOpts);
+    code = resp.getResponseCode();
+  }
+
   const body = resp.getContentText();
   if (code < 200 || code >= 300) {
     Logger.log('Gemini HTTP ' + code + ': ' + body);
+    const norm = stripDiacritics_(userText).toLowerCase();
+    if (/\b(donat|donez|revolut|cont|iban|transfer)\b/.test(norm)) {
+      return { intent: 'DONATIE', actiune_confirmata: false, reply: '' };
+    }
     return {
       intent: 'STATUS',
       actiune_confirmata: false,
-      reply: lang === 'en'
-        ? 'Meow! My AI brain blinked. Check the live sheet here: ' + cfg.link_sheet_public
-        : 'Miau! Am avut o mică pauză de semnal. Vezi situația live aici: ' + cfg.link_sheet_public
+      reply: ''
     };
   }
 

@@ -173,6 +173,7 @@ function createGasEnv(options = {}) {
       getScriptTimeZone: () => 'Europe/Bucharest'
     },
     Utilities: {
+      sleep: () => {},
       formatDate: (d, tz, fmt) => {
         const dt = d instanceof RealDate ? d : new RealDate(d);
         const pad = (n) => String(n).padStart(2, '0');
