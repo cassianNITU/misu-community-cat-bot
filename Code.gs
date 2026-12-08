@@ -9,7 +9,7 @@
  *
  * Script Properties (Project Settings -> Script Properties):
  * - GEMINI_API_KEY       (required for AI chat mode; not required for Zero-AI Form mode)
- * - GEMINI_MODEL         (optional, default: "gemini-2.5-flash")
+ * - GEMINI_MODEL         (optional, default: "gemini-3.5-flash-lite")
  * - SHEET_ID             (optional if bound to the Spreadsheet; fallback to Config / active sheet)
  * - WHATSAPP_API_URL     (optional webhook endpoint to push replies / proactive alerts)
  * - WHATSAPP_TOKEN       (optional Bearer token for WHATSAPP_API_URL)
@@ -569,12 +569,42 @@ function setupSheets() {
   }
 }
 
+/**
+ * Diagnostic helper to verify GEMINI_API_KEY and model connectivity from the Apps Script editor.
+ * Logs HTTP status and error message (never logs the API key).
+ */
+function testGeminiConnection() {
+  const apiKey = getProp_('GEMINI_API_KEY', '');
+  if (!apiKey) {
+    Logger.log('GEMINI_API_KEY is empty in Script Properties.');
+    return { ok: false, error: 'missing_key' };
+  }
+  const model = getProp_('GEMINI_MODEL', 'gemini-3.5-flash-lite');
+  const url = 'https://generativelanguage.googleapis.com/v1beta/models/' +
+    encodeURIComponent(model) + ':generateContent';
+  const resp = UrlFetchApp.fetch(url, {
+    method: 'post',
+    contentType: 'application/json',
+    headers: { 'x-goog-api-key': String(apiKey).trim() },
+    payload: JSON.stringify({
+      contents: [{ role: 'user', parts: [{ text: 'Spune doar: {"ok":true}' }] }],
+      generationConfig: { maxOutputTokens: 32 }
+    }),
+    muteHttpExceptions: true
+  });
+  const code = resp.getResponseCode();
+  const body = resp.getContentText();
+  Logger.log('Model=' + model + ' | KeyLen=' + String(apiKey).trim().length + ' | HTTP=' + code);
+  Logger.log('Body=' + body.slice(0, 500));
+  return { ok: code >= 200 && code < 300, code: code, body: body.slice(0, 500) };
+}
+
 // ============================================================================
 // CORE BUSINESS LOGIC & GEMINI INTEGRATION
 // ============================================================================
 
 function callGemini_(apiKey, userText, incoming, cfg, snapshot, esteAutorizat, lang, recentHistory) {
-  const model = getProp_('GEMINI_MODEL', 'gemini-2.5-flash');
+  const model = getProp_('GEMINI_MODEL', 'gemini-3.5-flash-lite');
   const url = 'https://generativelanguage.googleapis.com/v1beta/models/' +
     encodeURIComponent(model) + ':generateContent';
 
