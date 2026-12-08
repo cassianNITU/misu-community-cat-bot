@@ -667,6 +667,10 @@ runTest('14. WEBHOOK_SECRET anti-spoofing + short CacheService conversation memo
   const turn2 = env.post({ text: 'Din banii mei', senderId: '0777777777', isGroup: false, secret: 'super-secret-token' });
   assert(turn2.ok === true && seenContents.length === 3, 'Turn 2 should include prior user+model turn from CacheService (3 contents total), got ' + seenContents.length);
   assert(seenContents[0].parts[0].text.includes('Am cumpărat 2 plicuri'), 'History must include turn 1 text');
+
+  const geminiCall = env.urlCalls.find(c => c.url.includes('generativelanguage.googleapis.com'));
+  assert(geminiCall && !geminiCall.url.includes('?key=') && geminiCall.opts.headers && geminiCall.opts.headers['x-goog-api-key'] === 'test-gemini-key',
+    'Gemini API key must be sent via x-goog-api-key header, not URL query string');
 });
 
 if (failures.length > 0) {

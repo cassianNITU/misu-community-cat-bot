@@ -576,7 +576,7 @@ function setupSheets() {
 function callGemini_(apiKey, userText, incoming, cfg, snapshot, esteAutorizat, lang, recentHistory) {
   const model = getProp_('GEMINI_MODEL', 'gemini-2.5-flash');
   const url = 'https://generativelanguage.googleapis.com/v1beta/models/' +
-    encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(apiKey);
+    encodeURIComponent(model) + ':generateContent';
 
   const systemPrompt = buildCompactSystemPrompt_(cfg, snapshot, incoming, esteAutorizat, lang);
   const maxTokens = Math.max(toNumber_(cfg.max_tokeni_raspuns, 160), 64);
@@ -597,19 +597,25 @@ function callGemini_(apiKey, userText, incoming, cfg, snapshot, esteAutorizat, l
     }]
   });
 
+  const generationConfig = {
+    temperature: 0.3,
+    maxOutputTokens: maxTokens,
+    responseMimeType: 'application/json'
+  };
+  if (model.indexOf('2.5') !== -1) {
+    generationConfig.thinkingConfig = { thinkingBudget: 0 };
+  }
+
   const payload = {
     system_instruction: { parts: [{ text: systemPrompt }] },
     contents: contents,
-    generationConfig: {
-      temperature: 0.3,
-      maxOutputTokens: maxTokens,
-      responseMimeType: 'application/json'
-    }
+    generationConfig: generationConfig
   };
 
   const resp = UrlFetchApp.fetch(url, {
     method: 'post',
     contentType: 'application/json',
+    headers: { 'x-goog-api-key': String(apiKey).trim() },
     payload: JSON.stringify(payload),
     muteHttpExceptions: true
   });
