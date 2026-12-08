@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Validate config, .gs syntax, and markdown links
+        run: |
+          node -e "
+          const fs = require('fs');
+          const vm = require('vm');
+          const path = require('path');
+
+          const cfg = JSON.parse(fs.readFileSync('config.template.json', 'utf8'));
+          const code = fs.readFileSync('Code.gs', 'utf8');
+          const ro = fs.readFileSync('google-sheets/sheet_structure_ro.md', 'utf8').toLowerCase();
+          const en = fs.readFileSync('google-sheets/sheet_structure_en.md', 'utf8').toLowerCase();
+
+          for (const k of Object.keys(cfg)) {
+            if (k === 'sheet_id') continue;
+            if (!code.includes(k) || !ro.includes(k.toLowerCase()) || !en.includes(k.toLowerCase())) {
+              throw new Error('Config key mismatch: ' + k);
+            }
+          }
+
+          for (const f of ['Code.gs', 'extras/auto_viewer_access.gs', 'extras/cleanup_stale_data.gs']) {
+            new vm.Script(fs.readFileSync(f, 'utf8'), { filename: f });
+          }
+
+          for (const md of ['README.md', 'README.en.md', 'DEPLOY.md', 'DEPLOY.en.md']) {
+            const txt = fs.readFileSync(md, 'utf8');
+            const re = /\[[^\]]+\]\(([^)#]+)(?:#[^)]+)?\)/g;
+            let m;
+            while ((m = re.exec(txt)) !== null) {
+              if (/^https?:\/\//i.test(m[1])) continue;
+              const p = path.resolve(path.dirname(md), m[1]);
+              if (!fs.existsSync(p)) throw new Error('Broken link in ' + md + ': ' + m[1]);
+            }
+          }
+          console.log('Static checks passed for', Object.keys(cfg).length, 'config keys.');
+          "
+
+      - name: Run stress test suite
+        run: node tests/stress_test.js

@@ -1,0 +1,676 @@
+const fs = require('fs');
+const vm = require('vm');
+const path = require('path');
+
+const ROOT_DIR = path.resolve(__dirname, '..');
+
+// ============================================================================
+// In-Memory Google Apps Script Mock Environment
+// ============================================================================
+function createGasEnv(options = {}) {
+  let currentNow = new Date(options.startTime || '2026-12-08T12:00:00');
+  const scriptProps = Object.assign({
+    GEMINI_API_KEY: 'test-gemini-key',
+    WHATSAPP_API_URL: 'https://wa-bridge.example/send',
+    GROUP_CHAT_ID: '120363000000@g.us',
+    BOT_PHONE_NUMBER: '40799888777',
+    WEBHOOK_VERIFY_TOKEN: 'verify-123'
+  }, options.props || {});
+
+  const cacheStore = {};
+  const urlCalls = [];
+  let sheetReadCount = 0;
+
+  let geminiResponder = options.geminiResponder || (() => ({
+    intent: 'STATUS',
+    actiune_confirmata: false,
+    reply: 'Miau, totul e bine!'
+  }));
+
+  class MockRange {
+    constructor(sheet, r, c, numR, numC) {
+      this.sheet = sheet;
+      this.r = r;
+      this.c = c;
+      this.numR = numR;
+      this.numC = numC;
+    }
+    getValues() {
+      sheetReadCount++;
+      const out = [];
+      for (let i = 0; i < this.numR; i++) {
+        const row = [];
+        for (let j = 0; j < this.numC; j++) {
+          const rr = this.sheet._rows[this.r - 1 + i] || [];
+          row.push(rr[this.c - 1 + j] !== undefined ? rr[this.c - 1 + j] : '');
+        }
+        out.push(row);
+      }
+      return out;
+    }
+    setValues(vals) {
+      for (let i = 0; i < vals.length; i++) {
+        const rowIdx = this.r - 1 + i;
+        while (this.sheet._rows.length <= rowIdx) this.sheet._rows.push([]);
+        for (let j = 0; j < vals[i].length; j++) {
+          this.sheet._rows[rowIdx][this.c - 1 + j] = vals[i][j];
+        }
+      }
+      return this;
+    }
+    setValue(v) {
+      return this.setValues([[v]]);
+    }
+    setFontWeight() { return this; }
+  }
+
+  class MockSheet {
+    constructor(name) {
+      this.name = name;
+      this._rows = [];
+    }
+    getName() { return this.name; }
+    getLastRow() { return this._rows.length; }
+    getLastColumn() {
+      return this._rows.reduce((m, r) => Math.max(m, r.length), 0);
+    }
+    appendRow(arr) {
+      this._rows.push(arr.slice());
+      return this;
+    }
+    deleteRow(rowNum1Based) {
+      this._rows.splice(rowNum1Based - 1, 1);
+    }
+    getDataRange() {
+      const lr = Math.max(1, this.getLastRow());
+      const lc = Math.max(1, this.getLastColumn());
+      return new MockRange(this, 1, 1, lr, lc);
+    }
+    getRange(r, c, numR = 1, numC = 1) {
+      return new MockRange(this, r, c, numR, numC);
+    }
+  }
+
+  class MockSpreadsheet {
+    constructor(id) {
+      this.id = id;
+      this.sheets = {};
+      this.viewers = [];
+    }
+    getId() { return this.id; }
+    getUrl() { return 'https://docs.google.com/spreadsheets/d/' + this.id + '/edit'; }
+    getSheetByName(name) { return this.sheets[name] || null; }
+    insertSheet(name) {
+      const s = new MockSheet(name);
+      this.sheets[name] = s;
+      return s;
+    }
+    addViewers(arr) { this.viewers.push(...arr); }
+  }
+
+  const ss = new MockSpreadsheet('MOCK_SHEET_123');
+  const triggers = [];
+
+  const RealDate = Date;
+  function MockDate(...args) {
+    if (args.length === 0) return new RealDate(currentNow.getTime());
+    return new RealDate(...args);
+  }
+  MockDate.now = () => currentNow.getTime();
+  MockDate.parse = RealDate.parse;
+  MockDate.UTC = RealDate.UTC;
+  MockDate.prototype = RealDate.prototype;
+
+  const ctx = {
+    Date: MockDate,
+    console,
+    Math,
+    JSON,
+    Object,
+    Array,
+    String,
+    Number,
+    Boolean,
+    RegExp,
+    Error,
+    encodeURIComponent,
+    isNaN,
+    parseInt,
+    SpreadsheetApp: {
+      getActiveSpreadsheet: () => ss,
+      openById: () => ss
+    },
+    PropertiesService: {
+      getScriptProperties: () => ({
+        getProperty: (k) => (k in scriptProps ? scriptProps[k] : null),
+        setProperty: (k, v) => { scriptProps[k] = String(v); },
+        deleteProperty: (k) => { delete scriptProps[k]; }
+      })
+    },
+    CacheService: {
+      getScriptCache: () => ({
+        get: (k) => {
+          const entry = cacheStore[k];
+          if (!entry) return null;
+          if (currentNow.getTime() > entry.exp) {
+            delete cacheStore[k];
+            return null;
+          }
+          return entry.val;
+        },
+        put: (k, v, ttl = 600) => {
+          cacheStore[k] = { val: String(v), exp: currentNow.getTime() + ttl * 1000 };
+        }
+      })
+    },
+    LockService: {
+      getScriptLock: () => ({
+        waitLock: () => {},
+        releaseLock: () => {}
+      })
+    },
+    Session: {
+      getScriptTimeZone: () => 'Europe/Bucharest'
+    },
+    Utilities: {
+      formatDate: (d, tz, fmt) => {
+        const dt = d instanceof RealDate ? d : new RealDate(d);
+        const pad = (n) => String(n).padStart(2, '0');
+        const map = {
+          yyyy: dt.getFullYear(),
+          MM: pad(dt.getMonth() + 1),
+          dd: pad(dt.getDate()),
+          HH: pad(dt.getHours()),
+          mm: pad(dt.getMinutes()),
+          ss: pad(dt.getSeconds())
+        };
+        return fmt.replace(/yyyy|MM|dd|HH|mm|ss/g, (k) => map[k]);
+      }
+    },
+    ContentService: {
+      MimeType: { JSON: 'JSON', TEXT: 'TEXT' },
+      createTextOutput: (txt) => ({
+        _text: txt,
+        setMimeType() { return this; },
+        getContent() { return this._text; }
+      })
+    },
+    UrlFetchApp: {
+      fetch: (url, opts) => {
+        urlCalls.push({ url, opts });
+        if (url.includes('generativelanguage.googleapis.com')) {
+          const body = JSON.parse(opts.payload);
+          const lastPart = body.contents[body.contents.length - 1];
+          const userMsg = lastPart.parts[0].text;
+          const aiObj = geminiResponder(userMsg, body);
+          return {
+            getResponseCode: () => 200,
+            getContentText: () => JSON.stringify({
+              candidates: [{ content: { parts: [{ text: JSON.stringify(aiObj) }] } }]
+            })
+          };
+        }
+        return { getResponseCode: () => 200, getContentText: () => '{"ok":true}' };
+      }
+    },
+    DriveApp: {
+      Access: { ANYONE_WITH_LINK: 'ANYONE_WITH_LINK' },
+      Permission: { VIEW: 'VIEW' },
+      getFileById: () => ({
+        _sharing: null,
+        setSharing(a, p) { this._sharing = [a, p]; }
+      })
+    },
+    ScriptApp: {
+      WeekDay: { SUNDAY: 'SUNDAY' },
+      getProjectTriggers: () => triggers.slice(),
+      deleteTrigger: (t) => {
+        const idx = triggers.indexOf(t);
+        if (idx !== -1) triggers.splice(idx, 1);
+      },
+      newTrigger: (fn) => ({
+        _fn: fn,
+        timeBased() { return this; },
+        onWeekDay() { return this; },
+        atHour() { return this; },
+        create() {
+          const t = { getHandlerFunction: () => fn };
+          triggers.push(t);
+          return t;
+        }
+      })
+    },
+    Logger: { log: () => {} }
+  };
+
+  vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(path.join(ROOT_DIR, 'Code.gs'), 'utf8'), ctx);
+  vm.runInContext(fs.readFileSync(path.join(ROOT_DIR, 'extras', 'auto_viewer_access.gs'), 'utf8'), ctx);
+  vm.runInContext(fs.readFileSync(path.join(ROOT_DIR, 'extras', 'cleanup_stale_data.gs'), 'utf8'), ctx);
+
+  return {
+    ctx,
+    ss,
+    scriptProps,
+    urlCalls,
+    triggers,
+    setNow: (isoOrDate) => { currentNow = new RealDate(isoOrDate); },
+    advanceMinutes: (m) => { currentNow = new RealDate(currentNow.getTime() + m * 60000); },
+    advanceHours: (h) => { currentNow = new RealDate(currentNow.getTime() + h * 3600000); },
+    advanceDays: (d) => { currentNow = new RealDate(currentNow.getTime() + d * 86400000); },
+    setGeminiResponder: (fn) => { geminiResponder = fn; },
+    geminiCallCount: () => urlCalls.filter(c => c.url.includes('generativelanguage.googleapis.com')).length,
+    waPushCount: () => urlCalls.filter(c => c.url.includes('wa-bridge.example')).length,
+    getSheetReadCount: () => sheetReadCount,
+    post: (obj, params = {}) => {
+      const res = ctx.doPost({ parameter: params, postData: { contents: JSON.stringify(obj) } });
+      return JSON.parse(res.getContent());
+    }
+  };
+}
+
+function assert(cond, msg) {
+  if (!cond) throw new Error('ASSERTION FAILED: ' + msg);
+}
+
+// ============================================================================
+// STRESS TEST SUITE
+// ============================================================================
+const failures = [];
+function runTest(name, fn) {
+  try {
+    fn();
+    console.log('PASS:', name);
+  } catch (e) {
+    console.error('FAIL:', name, '->', e.stack || e.message);
+    failures.push({ name, error: e.message });
+  }
+}
+
+runTest('1. setupSheets initializes 8 tabs idempotently', () => {
+  const env = createGasEnv();
+  env.ctx.setupSheets();
+  env.ctx.setupSheets();
+  const expectedTabs = ['Config', 'Jurnal_Hranire', 'Stoc_Hrana', 'Donatii_Bani', 'Vizite_Vet', 'Tratamente_Vet', 'Limite_Zi', 'Jurnal_Proactiv'];
+  for (const t of expectedTabs) {
+    assert(env.ss.getSheetByName(t) !== null, 'Missing tab ' + t);
+  }
+  assert(env.ss.getSheetByName('Stoc_Hrana').getLastRow() === 3, 'Stoc_Hrana should have header + 2 rows');
+  assert(env.ss.getSheetByName('Config').getLastRow() === 31, 'Config should have header + 30 keys, got ' + env.ss.getSheetByName('Config').getLastRow());
+});
+
+runTest('2. 0-token group noise flood (500 messages without mention -> 0 Gemini calls)', () => {
+  const env = createGasEnv();
+  env.ctx.setupSheets();
+  for (let i = 0; i < 500; i++) {
+    const r = env.post({
+      text: 'Salut vecini, cine a parcat pe locul ' + i + '? (comisura / amisulpride)',
+      senderId: '40711110' + (i % 50),
+      senderName: 'Vecin ' + i,
+      isGroup: true,
+      isReplyToBot: false
+    });
+    assert(r.ignored === true && r.reason === 'group_no_mention_or_reply', 'Expected ignored at i=' + i);
+  }
+  assert(env.geminiCallCount() === 0, 'Gemini calls must be 0, got ' + env.geminiCallCount());
+});
+
+runTest('3. Mention variants + reply-to-bot + self-loop protection', () => {
+  const env = createGasEnv();
+  env.ctx.setupSheets();
+  const variants = ['misu', 'Misu', 'mișu', 'Mișu', 'mishu', 'Mishu', 'MIȘU?', '@mishu,'];
+  for (let i = 0; i < variants.length; i++) {
+    const r = env.post({
+      text: 'Ce face ' + variants[i] + ' azi?',
+      senderId: '4072222000' + i,
+      isGroup: true
+    });
+    assert(r.ok === true && !r.ignored, 'Variant should trigger bot: ' + variants[i]);
+  }
+  const replyRes = env.post({ text: 'A mâncat bine?', senderId: '40722220999', isGroup: true, isReplyToBot: true });
+  assert(replyRes.ok === true && !replyRes.ignored, 'Reply to bot should pass');
+
+  const before = env.geminiCallCount();
+  const selfRes = env.post({ text: 'misu test', senderId: '40799888777', isGroup: true });
+  assert(selfRes.ignored === true && env.geminiCallCount() === before, 'Bot own phone must be ignored');
+});
+
+runTest('4. Long off-topic filter (0 tokens) vs long on-topic', () => {
+  const env = createGasEnv();
+  env.ctx.setupSheets();
+  const longNoise = 'A'.repeat(300) + ' discutie despre factura la intretinere si liftul scarii B.';
+  const resNoise = env.post({ text: longNoise, senderId: '40733333333', isGroup: false });
+  assert(resNoise.ignored === true && resNoise.reason === 'long_offtopic', 'Long off-topic should be blocked');
+  assert(env.geminiCallCount() === 0, 'Long off-topic must use 0 Gemini calls');
+
+  const longOnTopic = 'Buna seara, am trecut pe la scara si voiam sa va spun ca ' + 'x '.repeat(130) + ' i-am cumparat hrana si plicuri pentru pisoi.';
+  const resOnTopic = env.post({ text: longOnTopic, senderId: '40733333333', isGroup: false });
+  assert(!resOnTopic.ignored && env.geminiCallCount() === 1, 'Long on-topic should reach Gemini');
+});
+
+runTest('5. Daily per-user limit (12/day) enforced in Limite_Zi & cached fast-path', () => {
+  const env = createGasEnv();
+  env.ctx.setupSheets();
+  for (let i = 1; i <= 15; i++) {
+    const r = env.post({ text: 'misu status #' + i, senderId: '0744444444', senderName: 'Maria', isGroup: false });
+    if (i <= 12) {
+      assert(!r.ignored, 'Message ' + i + ' should be allowed');
+    } else {
+      assert(r.ignored === true && r.reason === 'daily_limit_exceeded', 'Message ' + i + ' should be rate-limited');
+    }
+  }
+  assert(env.geminiCallCount() === 12, 'Exactly 12 Gemini calls allowed, got ' + env.geminiCallCount());
+  env.advanceDays(1);
+  const nextDay = env.post({ text: 'misu status next day', senderId: '+40744444444', isGroup: false });
+  assert(!nextDay.ignored && env.geminiCallCount() === 13, 'Limit should reset next day even with +40 format');
+});
+
+runTest('6. HRANIRE: confirmed vs question + 15-min anti-duplicate + 3 payment sources', () => {
+  const env = createGasEnv();
+  env.ctx.setupSheets();
+
+  env.setGeminiResponder(() => ({ intent: 'HRANIRE', actiune_confirmata: false, reply: 'Încă nu a mâncat.' }));
+  env.post({ text: 'A mâncat Mișu?', senderId: '0711111111', senderName: 'Ana', isGroup: false });
+  assert(env.ss.getSheetByName('Jurnal_Hranire').getLastRow() === 1, 'Question must not log feeding');
+
+  env.setGeminiResponder(() => ({
+    intent: 'HRANIRE', actiune_confirmata: true, tip_hrana: 'Plicuri', cantitate: 1, sursa_plata: 'Din_Casa', reply: 'Notat!'
+  }));
+  env.post({ text: 'I-am dat un plic din casă', senderId: '0711111111', senderName: 'Ana', isGroup: false });
+  assert(env.ss.getSheetByName('Jurnal_Hranire').getLastRow() === 2, 'Confirmed feeding logged');
+  assert(env.ctx.getStockMap_(env.ss).Plicuri === 9, 'Plicuri should decrement to 9');
+
+  env.advanceMinutes(5);
+  const dupRes = env.post({ text: 'I-am dat și eu un plic', senderId: '0722222222', senderName: 'Vlad', isGroup: false });
+  assert(env.ss.getSheetByName('Jurnal_Hranire').getLastRow() === 2, 'Duplicate within 15 min blocked');
+  assert(env.ctx.getStockMap_(env.ss).Plicuri === 9, 'Stock unchanged on duplicate');
+  assert(dupRes.reply.includes('Ana'), 'Should mention who fed Misu recently: ' + dupRes.reply);
+
+  env.advanceMinutes(11);
+  env.setGeminiResponder(() => ({
+    intent: 'HRANIRE', actiune_confirmata: true, tip_hrana: 'Plicuri', cantitate: 2, sursa_plata: 'Bani_Proprii', reply: 'Mulțumim!'
+  }));
+  env.post({ text: 'I-am dat 2 plicuri din banii mei', senderId: '0722222222', senderName: 'Vlad', isGroup: false });
+  assert(env.ss.getSheetByName('Jurnal_Hranire').getLastRow() === 3, 'Feeding after 16 min allowed');
+  assert(env.ctx.getStockMap_(env.ss).Plicuri === 9, 'Bani_Proprii must not decrement shared stock');
+  assert(env.ctx.getPiggyBankBalance_(env.ss) === 0, 'Bani_Proprii must not touch piggy bank');
+});
+
+runTest('7. Piggy bank security, Revolut display & CONFIRMARE_DONATIE flow', () => {
+  const env = createGasEnv();
+  env.ctx.setupSheets();
+
+  env.setGeminiResponder(() => ({ intent: 'DONATIE', actiune_confirmata: false, reply: 'Poți dona aici!' }));
+  const donRes = env.post({ text: 'Cum donez?', senderId: '0755555555', senderName: 'Elena', isGroup: false });
+  assert(donRes.reply.includes('https://revolut.me/exemplu') && donRes.reply.includes('Ion Popescu (Ap. 12)'), 'Donation must include link & holder: ' + donRes.reply);
+
+  env.setGeminiResponder(() => ({ intent: 'DONATIE', actiune_confirmata: true, suma_ron: 100, reply: '' }));
+  env.post({ text: 'Am primit 100 lei donație', senderId: '+40700000000', senderName: 'Ion Popescu', isGroup: false });
+  assert(env.ctx.getPiggyBankBalance_(env.ss) === 100, 'Balance should be 100 RON');
+
+  // Non-authorized user reports donation -> Confirmat=FALSE (pending)
+  env.setGeminiResponder(() => ({ intent: 'DONATIE', actiune_confirmata: true, suma_ron: 500, reply: '' }));
+  env.post({ text: 'Am trimis 500 lei', senderId: '0755555555', senderName: 'Elena', isGroup: false });
+  assert(env.ctx.getPiggyBankBalance_(env.ss) === 100, 'Unconfirmed donation must not alter confirmed balance');
+
+  // Non-authorized user tries CONFIRMARE_DONATIE -> REJECTED!
+  env.setGeminiResponder(() => ({ intent: 'CONFIRMARE_DONATIE', actiune_confirmata: true, nume_donator: 'Elena', suma_ron: 500, reply: '' }));
+  env.post({ text: 'Confirm donația Elenei', senderId: '0755555555', senderName: 'Elena', isGroup: false });
+  assert(env.ctx.getPiggyBankBalance_(env.ss) === 100, 'Unauthorized user cannot confirm pending donation');
+
+  // Authorized treasurer runs CONFIRMARE_DONATIE -> CONFIRMED!
+  const confRes = env.post({ text: 'Confirm donația Elenei de 500 lei', senderId: '40700000000', senderName: 'Ion Popescu', isGroup: false });
+  assert(env.ctx.getPiggyBankBalance_(env.ss) === 600, 'Authorized confirmation must update balance to 600 RON, got ' + env.ctx.getPiggyBankBalance_(env.ss));
+  assert(confRes.reply.includes('600'), 'Reply should show updated balance: ' + confRes.reply);
+
+  // Non-authorized user tries to deduct 80 RON from Buget_Bloc -> BLOCKED!
+  env.setGeminiResponder(() => ({
+    intent: 'CUMPARATURA', actiune_confirmata: true, sursa_plata: 'Buget_Bloc', suma_ron: 80, tip_hrana: 'Bobite_Kg', cantitate: 2, reply: 'Ok'
+  }));
+  const unauthSpend = env.post({ text: 'Am luat bobițe de 80 lei din bugetul blocului', senderId: '0755555555', senderName: 'Elena', isGroup: false });
+  assert(unauthSpend.este_autorizat_pusculita === false, 'Must be unauthorized');
+  assert(env.ctx.getPiggyBankBalance_(env.ss) === 600, 'Unauthorized user MUST NOT deduct from piggy bank');
+
+  // Authorized treasurer deducts 45 RON from Buget_Bloc -> ALLOWED!
+  env.setGeminiResponder(() => ({
+    intent: 'CUMPARATURA', actiune_confirmata: true, sursa_plata: 'Buget_Bloc', suma_ron: 45, tip_hrana: 'Bobite_Kg', cantitate: 2, reply: 'Scăzut din buget.'
+  }));
+  const authSpend = env.post({ text: 'Am cumpărat 2kg bobițe de 45 lei din bugetul blocului', senderId: '0700000000', senderName: 'Ion Popescu', isGroup: false });
+  assert(authSpend.este_autorizat_pusculita === true, '0700000000 must normalize to 40700000000');
+  assert(env.ctx.getPiggyBankBalance_(env.ss) === 555, 'Balance should be 555 RON, got ' + env.ctx.getPiggyBankBalance_(env.ss));
+  assert(env.ctx.getStockMap_(env.ss).Bobite_Kg === 4, 'Bobite_Kg should increase 2 -> 4');
+});
+
+runTest('8. VIZITA_VET & TRATAMENT_VET lifecycle', () => {
+  const env = createGasEnv();
+  env.ctx.setupSheets();
+
+  env.setGeminiResponder(() => ({
+    intent: 'VIZITA_VET', actiune_confirmata: true, motiv_vet: 'Vaccin anual', data_vet: '2026-12-09', clinica_vet: 'VetPlus', status_vet: 'Programata', suma_ron: 120, sursa_plata: 'Buget_Bloc', reply: 'Programat!'
+  }));
+  env.post({ text: 'Programare vet mâine la VetPlus', senderId: '0700000000', senderName: 'Ion', isGroup: false });
+  assert(env.ss.getSheetByName('Vizite_Vet').getLastRow() === 2, 'Vet visit row created');
+
+  env.setGeminiResponder(() => ({
+    intent: 'TRATAMENT_VET', actiune_confirmata: true, nume_tratament: 'Picaturi ochi', reply: 'Bifat!'
+  }));
+  env.post({ text: 'I-am pus picăturile în ochi', senderId: '0712345678', senderName: 'Ana', isGroup: false });
+  env.advanceMinutes(60);
+  env.post({ text: 'I-am pus din nou picaturile', senderId: '0722222222', senderName: 'Vlad', isGroup: false });
+  assert(env.ss.getSheetByName('Tratamente_Vet').getLastRow() === 2, 'Existing active treatment updated, not duplicated');
+  assert(env.ss.getSheetByName('Tratamente_Vet').getRange(2, 7).getValues()[0][0] === 'Vlad', 'Last admin should be Vlad');
+});
+
+runTest('9. Zero-AI Google Form stress (50 submissions, 0 Gemini calls) + Group sync notice', () => {
+  const env = createGasEnv();
+  env.ctx.setupSheets();
+  env.ctx.onFormSubmit({
+    namedValues: {
+      'Nume / Apartament': ['Ion Ap 12'],
+      'Tip acțiune': ['Donatie Revolut'],
+      'Tip hrană / Detalii': ['Fond inițial'],
+      'Cantitate / Sumă RON': ['200'],
+      'Sursa plății': ['Buget_Bloc'],
+      'Telefon / ID': ['40700000000']
+    }
+  });
+  for (let i = 0; i < 49; i++) {
+    env.advanceMinutes(20);
+    env.ctx.onFormSubmit({
+      namedValues: {
+        'Nume / Apartament': ['Vecin ' + i],
+        'Tip acțiune': [i % 2 === 0 ? 'Hranire confirmata' : 'Tratament vet'],
+        'Tip hrană / Detalii': [i % 2 === 0 ? 'Plicuri' : 'Vitamine'],
+        'Cantitate / Sumă RON': ['1'],
+        'Sursa plății': ['Din_Casa'],
+        'Telefon / ID': ['0711111111']
+      }
+    });
+  }
+  assert(env.geminiCallCount() === 0, 'Zero-AI mode must make 0 Gemini calls');
+  assert(env.ctx.getPiggyBankBalance_(env.ss) === 200, 'Balance should be 200');
+  assert(env.ss.getSheetByName('Jurnal_Hranire').getLastRow() === 26, '25 form feedings + header');
+  // 12:00 -> +49*20m (04:20 next day): 30 submissions in 12:00..21:59 push to group, 20 in quiet hours (22-08) are suppressed
+  assert(env.waPushCount() === 30, 'Expected 30 active-hour group sync notices (20 suppressed in 22-08 quiet hours), got ' + env.waPushCount());
+});
+
+runTest('10. Proactive group alerts: quiet hours, min hours, daily cap, & feeding watchdog', () => {
+  const env = createGasEnv({ startTime: '2026-12-08T12:00:00' });
+  env.ctx.setupSheets();
+
+  // Log one feeding at 12:00 and keep stock healthy
+  env.ctx.handleConfirmedFeeding_(env.ss, env.ctx.loadConfig_(env.ss), {
+    senderId: '0711111111', senderName: 'Ana', foodType: 'Plicuri', quantity: 1, paymentSource: 'Din_Casa', channel: 'Chat'
+  });
+  env.ctx.logDonationEntry_(env.ss, {
+    senderId: '40700000000', senderName: 'Ion', tipMiscare: 'Donatie', sumaRon: 100, sursaPlata: 'Revolut', autorizat: true, confirmat: true
+  });
+
+  // +6h (18:00) -> nothing to announce (watchdog threshold is 14h)
+  env.advanceHours(6);
+  let res = env.ctx.verificaSiAnuntaPeGrup();
+  assert(res.sent === false && res.reason === 'nothing_to_announce', '6h since meal should not trigger watchdog');
+
+  // Quiet hours at 23:30
+  env.setNow('2026-12-08T23:30:00');
+  res = env.ctx.verificaSiAnuntaPeGrup();
+  assert(res.sent === false && res.reason === 'quiet_hours', '23:30 must be quiet hours');
+
+  // 08:05 next day (~20h since 12:00 meal) -> watchdog fires!
+  env.setNow('2026-12-09T08:05:00');
+  res = env.ctx.verificaSiAnuntaPeGrup();
+  assert(res.sent === true && res.message.includes('hrănire confirmată'), 'Watchdog should alert after >=14h: ' + res.message);
+
+  // +2h (10:05) -> blocked by Min_Ore_Intre_Proactive=6
+  env.setNow('2026-12-09T10:05:00');
+  res = env.ctx.verificaSiAnuntaPeGrup();
+  assert(res.sent === false && res.reason === 'min_ore_intre_proactive_not_elapsed', 'Must respect 6h gap');
+
+  // +6h05m (14:10) -> sends #2
+  env.setNow('2026-12-09T14:10:00');
+  res = env.ctx.verificaSiAnuntaPeGrup();
+  assert(res.sent === true, '14:10 should send #2');
+
+  // 21:00 -> blocked by Max_Proactive_Grup_Zi=2
+  env.setNow('2026-12-09T21:00:00');
+  res = env.ctx.verificaSiAnuntaPeGrup();
+  assert(res.sent === false && res.reason === 'max_proactive_grup_zi_reached', 'Max 2/day enforced');
+
+  // Next day 09:00 -> resets daily cap and sends
+  env.setNow('2026-12-10T09:00:00');
+  res = env.ctx.verificaSiAnuntaPeGrup();
+  assert(res.sent === true, 'Next day should send again');
+});
+
+runTest('11. curataDateNerelevante: adversarial config & high-volume cleanup preserves Donatii_Bani & Vizite_Vet', () => {
+  const env = createGasEnv({ startTime: '2026-12-08T12:00:00' });
+  env.ctx.setupSheets();
+
+  const cfgSheet = env.ss.getSheetByName('Config');
+  const cfgData = cfgSheet.getDataRange().getValues();
+  for (let r = 1; r < cfgData.length; r++) {
+    const k = String(cfgData[r][0]).toLowerCase();
+    if (k === 'retentie_jurnal_zile' || k === 'sterge_neconfirmate_zile') cfgSheet.getRange(r + 1, 2).setValue(0);
+    if (k === 'pastreaza_istoric_financiar' || k === 'pastreaza_istoric_medical') cfgSheet.getRange(r + 1, 2).setValue('FALSE');
+  }
+
+  const now = new Date('2026-12-08T12:00:00').getTime();
+  const hr = env.ss.getSheetByName('Jurnal_Hranire');
+  for (let i = 0; i < 500; i++) {
+    let ageDays = 1;
+    let conf = 'TRUE';
+    if (i < 250) { ageDays = 100; conf = 'TRUE'; }
+    else if (i < 400) { ageDays = 10; conf = 'FALSE'; }
+    hr.appendRow([new Date(now - ageDays * 86400000), 'u' + i, 'N', 'Plicuri', 1, 'Din_Casa', conf, 'Chat', '']);
+  }
+
+  const don = env.ss.getSheetByName('Donatii_Bani');
+  const vet = env.ss.getSheetByName('Vizite_Vet');
+  for (let i = 0; i < 50; i++) {
+    don.appendRow([new Date(now - 365 * 86400000), '40700000000', 'Ion', 'Donatie', 50, 'Revolut', 'TRUE', 'TRUE', 'Old']);
+    vet.appendRow(['VET-' + i, '2025-01-01', 'Control', 'Clinica', 0, 100, 'Efectuata', 'Ion', '']);
+  }
+
+  const stats = env.ctx.curataDateNerelevante();
+  assert(stats.deletedFeeding === 400, 'Expected 400 deleted from Jurnal_Hranire, got ' + stats.deletedFeeding);
+  assert(hr.getLastRow() === 101, '100 recent rows + header should remain, got ' + hr.getLastRow());
+  assert(don.getLastRow() === 51, 'ALL 50 Donatii_Bani rows MUST be preserved');
+  assert(vet.getLastRow() === 51, 'ALL 50 Vizite_Vet rows MUST be preserved');
+
+  const url = env.ctx.configurePublicViewerAccess();
+  assert(url.includes('MOCK_SHEET_123'), 'configurePublicViewerAccess works');
+  env.ctx.installCleanupTrigger();
+  env.ctx.installCleanupTrigger();
+  assert(env.triggers.length === 1, 'installCleanupTrigger must be idempotent');
+  const cleanupStats = env.ctx.runStaleDataCleanup();
+  assert(cleanupStats.deletedFeeding === 0, 'Second cleanup is clean');
+});
+
+runTest('12. Edge cases: malformed JSON, Meta WhatsApp Cloud API payload, doGet challenge, Bobite_Kg meals', () => {
+  const env = createGasEnv();
+  env.ctx.setupSheets();
+
+  const badRes = JSON.parse(env.ctx.doPost({ postData: { contents: '{broken json' } }).getContent());
+  assert(badRes.ok === false, 'Bad JSON should return ok:false cleanly');
+
+  const getRes = env.ctx.doGet({ parameter: { 'hub.mode': 'subscribe', 'hub.verify_token': 'verify-123', 'hub.challenge': 'CHALLENGE_OK' } });
+  assert(getRes.getContent() === 'CHALLENGE_OK', 'doGet challenge verification failed');
+
+  env.setGeminiResponder(() => ({
+    intent: 'HRANIRE', actiune_confirmata: true, tip_hrana: 'Bobite_Kg', cantitate: 1, sursa_plata: 'Din_Casa', reply: 'Notat bobițe!'
+  }));
+  const metaPayload = {
+    entry: [{
+      changes: [{
+        value: {
+          contacts: [{ profile: { name: 'Ioana' } }],
+          messages: [{ from: '40766666666', text: { body: 'I-am dat bobițe lui Mișu' } }]
+        }
+      }]
+    }]
+  };
+  const metaRes = env.post(metaPayload);
+  assert(metaRes.ok === true, 'Meta Cloud API payload should succeed');
+  const stockAfter = env.ctx.getStockMap_(env.ss).Bobite_Kg;
+  assert(stockAfter === 1.92, 'Bobite_Kg 1 portion should deduct 0.08 kg (2 -> 1.92), got ' + stockAfter);
+});
+
+runTest('13. Romanian slang/typos & forced RO diacritics', () => {
+  const env = createGasEnv();
+  env.ctx.setupSheets();
+
+  const roTerms = ['mancare', 'mâncare', 'hrana', 'hrană', 'papa', 'bobite', 'bobitze', 'bobițe', 'conserva', 'conservă', 'sominic', 'somnic', 'vet', 'vetrinar', 'veterinar', 'doctor'];
+  for (const term of roTerms) {
+    assert(env.ctx.hasRelevantKeywords_('Salutare vecini, text lung fara legatura aparenta ' + 'x'.repeat(250) + ' ' + term) === true, 'Keyword must pass: ' + term);
+  }
+
+  assert(env.ctx.normalizeFoodType_('conserva') === 'Plicuri', 'conserva -> Plicuri');
+  assert(env.ctx.normalizeFoodType_('bobitze') === 'Bobite_Kg', 'bobitze -> Bobite_Kg');
+  assert(env.ctx.normalizeFoodType_('apică') === 'Apa', 'apică -> Apa');
+
+  let capturedPrompt = '';
+  env.setGeminiResponder((_, body) => {
+    capturedPrompt = body.system_instruction.parts[0].text;
+    return {
+      intent: 'CHAT',
+      actiune_confirmata: false,
+      reply: 'Multumesc! Misu a mancat bobitze si doarme la sominic, iar vetrinar a zis ca e sanatos si inregistrat in Vizite_Vet.'
+    };
+  });
+  const res = env.post({ text: 'hello vet how is misu?', senderId: '0788888888', isGroup: false });
+  assert(capturedPrompt.includes('WITH proper Romanian diacritics'), 'System prompt must enforce Romanian diacritics');
+  assert(res.reply.includes('Mulțumesc!') && res.reply.includes('Mișu') && res.reply.includes('mâncat') && res.reply.includes('bobițe') && res.reply.includes('sănătos') && res.reply.includes('înregistrat') && res.reply.includes('Vizite_Vet'),
+    'Reply must have proper Romanian diacritics and preserve identifiers: ' + res.reply);
+});
+
+runTest('14. WEBHOOK_SECRET anti-spoofing + short CacheService conversation memory', () => {
+  const env = createGasEnv({ props: { WEBHOOK_SECRET: 'super-secret-token' } });
+  env.ctx.setupSheets();
+
+  // Missing or wrong secret -> blocked at 0 tokens, 0 sheet reads!
+  const readsBefore = env.getSheetReadCount();
+  const spoofAttempt = env.post({ text: 'Confirm donația', senderId: '40700000000', isGroup: false });
+  assert(spoofAttempt.ignored === true && spoofAttempt.reason === 'unauthorized_webhook', 'Missing secret must reject');
+  assert(env.getSheetReadCount() === readsBefore, 'Unauthorized webhook must cause 0 sheet reads');
+  assert(env.geminiCallCount() === 0, 'Unauthorized webhook must use 0 Gemini calls');
+
+  // Valid secret via ?secret= and multi-turn CacheService memory
+  let seenContents = [];
+  env.setGeminiResponder((_, body) => {
+    seenContents = body.contents;
+    return { intent: 'CHAT', actiune_confirmata: false, reply: 'Am reținut, din banii tăi!' };
+  });
+
+  const turn1 = env.post({ text: 'Am cumpărat 2 plicuri pentru Mișu', senderId: '0777777777', isGroup: false }, { secret: 'super-secret-token' });
+  assert(turn1.ok === true && seenContents.length === 1, 'Turn 1 should have 1 content message');
+
+  const turn2 = env.post({ text: 'Din banii mei', senderId: '0777777777', isGroup: false, secret: 'super-secret-token' });
+  assert(turn2.ok === true && seenContents.length === 3, 'Turn 2 should include prior user+model turn from CacheService (3 contents total), got ' + seenContents.length);
+  assert(seenContents[0].parts[0].text.includes('Am cumpărat 2 plicuri'), 'History must include turn 1 text');
+});
+
+if (failures.length > 0) {
+  console.error('\nTOTAL FAILURES:', failures.length);
+  process.exit(1);
+}
+console.log('\nALL 14 STRESS TEST SUITES PASSED!');

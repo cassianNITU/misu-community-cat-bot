@@ -1,0 +1,1740 @@
+/**
+ * misu — Community Cat Bot (Google Apps Script)
+ * License: MIT (2026)
+ *
+ * Single-file Google Apps Script backend for managing a community cat's
+ * feeding log, food stock, transparent piggy bank (Revolut + Google Sheets),
+ * vet visits, treatments, anti-spam/0-token filters, proactive group alerts,
+ * and optional Zero-AI Google Form submissions.
+ *
+ * Script Properties (Project Settings -> Script Properties):
+ * - GEMINI_API_KEY       (required for AI chat mode; not required for Zero-AI Form mode)
+ * - GEMINI_MODEL         (optional, default: "gemini-2.5-flash")
+ * - SHEET_ID             (optional if bound to the Spreadsheet; fallback to Config / active sheet)
+ * - WHATSAPP_API_URL     (optional webhook endpoint to push replies / proactive alerts)
+ * - WHATSAPP_TOKEN       (optional Bearer token for WHATSAPP_API_URL)
+ * - GROUP_CHAT_ID        (optional target group ID for proactive alerts)
+ * - BOT_PHONE_NUMBER     (optional bot phone/ID to prevent self-reply loops)
+ * - WEBHOOK_SECRET       (optional shared secret checked on doPost via ?secret= or JSON secret)
+ * - WEBHOOK_VERIFY_TOKEN (optional verify token for Meta GET hub.verify_token)
+ */
+
+const SHEET_TABS = {
+  CONFIG: 'Config',
+  HRANIRE: 'Jurnal_Hranire',
+  STOC: 'Stoc_Hrana',
+  DONATII: 'Donatii_Bani',
+  VIZITE_VET: 'Vizite_Vet',
+  TRATAMENTE_VET: 'Tratamente_Vet',
+  LIMITE_ZI: 'Limite_Zi',
+  PROACTIV: 'Jurnal_Proactiv'
+};
+
+const DEFAULT_CONFIG = {
+  sheet_id: 'ID_FISIER_MISU',
+  limba_implicita: 'ro',
+  bot_name_variants: ['misu', 'Misu', 'mișu', 'Mișu', 'mishu', 'Mishu'],
+  group_requires_mention_or_reply: true,
+  private_chat_style: 'friendly_humorous_short',
+  max_sentences_per_reply: 2,
+  context_grup_scurt: true,
+  frecventa_barfa_grup_1la1: 3,
+  revolut_link: 'https://revolut.me/exemplu',
+  titular_revolut: 'Ion Popescu (Ap. 12)',
+  id_autorizat_pusculita: '40700000000',
+  nota_donatie: 'Donație voluntară pentru hrana și îngrijirea veterinară a lui Mișu. Orice contribuție ajută!',
+  link_sheet_public: 'https://docs.google.com/spreadsheets/d/ID_FISIER_MISU/edit?usp=sharing',
+  fereastra_anti_duplicat_min: 15,
+  limita_mesaje_zi_user: 12,
+  max_caractere_offtopic: 250,
+  max_tokeni_raspuns: 160,
+  zile_preaviz_vet: 2,
+  zile_expirare_alerta_vet: 2,
+  alarme_tratament_vet: true,
+  sezon_special: 'Normal',
+  prag_alerte_plicuri: 5,
+  prag_alerte_bobite_kg: 1,
+  max_proactive_grup_zi: 2,
+  min_ore_intre_proactive: 6,
+  ore_liniste_grup: '22-08',
+  ore_alerta_nehranit: 14,
+  retentie_jurnal_zile: 60,
+  sterge_neconfirmate_zile: 7,
+  pastreaza_istoric_financiar: true,
+  pastreaza_istoric_medical: true
+};
+
+const DOMAIN_KEYWORDS = [
+  'misu', 'mishu', 'pisic', 'pisoi', 'motan', 'cat', 'kitty',
+  'hrana', 'hranit', 'hranire', 'mancare', 'mancat', 'manca', 'papa', 'papica', 'papat', 'pape',
+  'plic', 'plicuri', 'pliculet', 'pliculete', 'conserva', 'conserve', 'pate', 'pateu',
+  'bobite', 'bobitze', 'boabe', 'boabitze', 'umeda', 'uscata', 'gustare', 'recompense',
+  'apa', 'apica', 'apita', 'lapte', 'bol', 'castron', 'farfurie', 'flamand', 'foame', 'satul',
+  'food', 'feed', 'fed', 'water', 'kibble', 'pouch',
+  'sominic', 'somnic', 'somn', 'doarme', 'dormit', 'adoarme', 'treaz', 'trezit', 'culcus', 'adapost',
+  'toarce', 'miorlaie', 'miau', 'joaca', 'scara', 'subsol', 'curte', 'bine', 'sanatos',
+  'vet', 'veterinar', 'veterinaru', 'veterinarul', 'vetrinar', 'vetrinaru', 'vetrinarul',
+  'doctor', 'doctora', 'doctoru', 'doctorul', 'cabinet', 'clinica', 'consult', 'consultatie',
+  'vaccin', 'vaccinat', 'deparazitare', 'deparazitat', 'tratament', 'pastila', 'pastile',
+  'picaturi', 'sirop', 'antibiotic', 'pipeta', 'zgarda', 'purici', 'capuse', 'bolnav', 'bolnavior',
+  'schiop', 'rana', 'stranut', 'ochi', 'urechi', 'sanatate', 'treatment', 'pill', 'health',
+  'donat', 'donatie', 'donez', 'revolut', 'bani', 'banuti', 'pusculita', 'buget', 'fond',
+  'cumparat', 'achizitie', 'bon', 'cheltuiala', 'ron', 'lei', 'contribuit', 'transfer', 'cont',
+  'money', 'budget', 'donate', 'bought',
+  'stoc', 'provizii', 'nevoie', 'lipsa', 'terminat', 'gol', 'sheet', 'tabel', 'situatie', 'raport', 'status',
+  'stock', 'supply', 'need', 'salut', 'buna', 'neata', 'seara', 'hello', 'hi', 'ajutor', 'help',
+  'ce face', 'pe unde', 'unde e'
+];
+
+// ============================================================================
+// HTTP ENTRYPOINTS (Webhook & Healthcheck)
+// ============================================================================
+
+/**
+ * GET endpoint for webhook verification / basic healthcheck.
+ */
+function doGet(e) {
+  const params = (e && e.parameter) || {};
+  // Support Meta/WhatsApp webhook verification challenge if configured
+  if (params['hub.mode'] === 'subscribe' && params['hub.challenge']) {
+    const verifyToken = getProp_('WEBHOOK_VERIFY_TOKEN', '');
+    if (!verifyToken || params['hub.verify_token'] === verifyToken) {
+      return ContentService.createTextOutput(params['hub.challenge'])
+        .setMimeType(ContentService.MimeType.TEXT);
+    }
+    return jsonResponse_({ ok: false, error: 'Invalid verify token' });
+  }
+  return jsonResponse_({ ok: true, service: 'misu-community-cat-bot', status: 'running' });
+}
+
+/**
+ * POST webhook entrypoint with 0-token cheap filters before calling Gemini.
+ */
+function doPost(e) {
+  try {
+    if (!e || !e.postData || !e.postData.contents) {
+      return jsonResponse_({ ok: false, ignored: true, reason: 'empty_payload' });
+    }
+
+    const raw = JSON.parse(e.postData.contents);
+
+    // 0) Optional anti-spoofing webhook secret check (0 tokens, 0 sheet reads)
+    const webhookSecret = getProp_('WEBHOOK_SECRET', '');
+    if (webhookSecret) {
+      const providedSecret = (e.parameter && e.parameter.secret) || raw.secret || raw.webhookSecret || '';
+      if (String(providedSecret) !== String(webhookSecret)) {
+        return jsonResponse_({ ok: false, ignored: true, reason: 'unauthorized_webhook', tokensUsed: 0 });
+      }
+    }
+
+    const incoming = extractIncomingMessage_(raw);
+    if (!incoming || !incoming.text || incoming.fromMe) {
+      return jsonResponse_({ ok: true, ignored: true, reason: 'empty_or_self' });
+    }
+
+    const ss = getSpreadsheet_();
+    const cfg = loadConfig_(ss);
+    const text = incoming.text.trim();
+    const lang = resolveLanguage_(text, cfg);
+
+    // 1) Cheap filter (0 tokens): group messages require mention or reply to bot
+    if (incoming.isGroup && toBool_(cfg.group_requires_mention_or_reply, true)) {
+      const mentioned = containsBotMention_(text, cfg.bot_name_variants);
+      if (!mentioned && !incoming.isReplyToBot) {
+        return jsonResponse_({ ok: true, ignored: true, reason: 'group_no_mention_or_reply', tokensUsed: 0 });
+      }
+    }
+
+    // 2) Cheap filter (0 tokens): reject long off-topic messages
+    const maxOfftopic = toNumber_(cfg.max_caractere_offtopic, 250);
+    if (text.length > maxOfftopic && !hasRelevantKeywords_(text)) {
+      const reply = lang === 'en'
+        ? 'Meow! That sounds off-topic and a bit too long for my cat brain — ask me about food, donations, or vet care.'
+        : 'Miau! Mesajul e cam lung și pare off-topic — întreabă-mă scurt despre hrană, pușculiță sau veterinar.';
+      maybeSendReply_(incoming, reply);
+      return jsonResponse_({ ok: true, ignored: true, reason: 'long_offtopic', tokensUsed: 0, reply: reply });
+    }
+
+    // 3) Cheap filter (0 tokens): daily message limit per user (Limite_Zi)
+    const limitCheck = checkAndIncrementDailyLimit_(ss, incoming.senderId, incoming.senderName, cfg);
+    if (!limitCheck.allowed) {
+      const reply = lang === 'en'
+        ? `Meow! You reached today's limit (${limitCheck.limit} messages). Check the public sheet: ${cfg.link_sheet_public}`
+        : `Miau! Ai atins limita zilnică (${limitCheck.limit} mesaje). Poți verifica tabelul public: ${cfg.link_sheet_public}`;
+      maybeSendReply_(incoming, reply);
+      return jsonResponse_({ ok: true, ignored: true, reason: 'daily_limit_exceeded', tokensUsed: 0, reply: reply });
+    }
+
+    // 4) Deterministic phone/ID authorization for piggy bank deductions
+    const esteAutorizatPusculita = isAuthorizedTreasurer_(incoming.senderId, cfg.id_autorizat_pusculita);
+
+    // 5) Call Gemini only after passing all 0-token filters
+    const apiKey = getProp_('GEMINI_API_KEY', '');
+    if (!apiKey) {
+      const setupMsg = lang === 'en'
+        ? 'GEMINI_API_KEY is not configured in Script Properties. Use Google Form (Zero-AI mode) or set GEMINI_API_KEY.'
+        : 'GEMINI_API_KEY nu este setat în Script Properties. Folosește formularul Google (mod Zero-AI) sau setează cheia.';
+      maybeSendReply_(incoming, setupMsg);
+      return jsonResponse_({ ok: false, reason: 'missing_gemini_key', reply: setupMsg });
+    }
+
+    const stateSnapshot = buildStateSnapshot_(ss, cfg, incoming.isGroup);
+    const recentHistory = getRecentChatHistory_(incoming.chatId, incoming.isGroup, cfg);
+    const aiResult = callGemini_(apiKey, text, incoming, cfg, stateSnapshot, esteAutorizatPusculita, lang, recentHistory);
+
+    // 6) Execute sheet actions under LockService and enforce business rules
+    const finalReply = executeActionAndBuildReply_(ss, cfg, incoming, aiResult, esteAutorizatPusculita, lang);
+    const boundedReply = enforceReplyConstraints_(finalReply, cfg, incoming.isGroup, lang);
+
+    appendChatHistory_(incoming.chatId, text, boundedReply, incoming.isGroup, cfg);
+    maybeSendReply_(incoming, boundedReply);
+    return jsonResponse_({
+      ok: true,
+      intent: aiResult.intent || 'CHAT',
+      este_autorizat_pusculita: esteAutorizatPusculita,
+      reply: boundedReply
+    });
+  } catch (err) {
+    Logger.log('doPost error: ' + err + '\n' + (err && err.stack ? err.stack : ''));
+    return jsonResponse_({ ok: false, error: String(err) });
+  }
+}
+
+// ============================================================================
+// ZERO-AI MODE (Google Form Trigger)
+// ============================================================================
+
+/**
+ * Installable trigger handler for Zero-AI mode via Google Form.
+ * Processes form submissions directly into Google Sheets with 0 AI tokens.
+ */
+function onFormSubmit(e) {
+  if (!e || !e.namedValues) {
+    Logger.log('onFormSubmit called without namedValues.');
+    return;
+  }
+
+  const ss = getSpreadsheet_();
+  const cfg = loadConfig_(ss);
+  const nv = e.namedValues;
+
+  const pick = function(keys) {
+    for (let i = 0; i < keys.length; i++) {
+      if (nv[keys[i]] && nv[keys[i]][0] !== undefined) {
+        return String(nv[keys[i]][0]).trim();
+      }
+    }
+    return '';
+  };
+
+  const senderName = pick(['Nume / Apartament', 'Nume', 'Name / Apartment', 'Name']) || 'Vecin (Form)';
+  const senderIdRaw = pick(['Telefon / ID', 'Telefon', 'Phone / ID', 'Phone']) || senderName;
+  const senderId = normalizeId_(senderIdRaw) || senderName;
+  const actionType = stripDiacritics_(pick(['Tip actiune', 'Tip acțiune', 'Action type']).toLowerCase());
+  const details = pick(['Tip hrana / Detalii', 'Tip hrană / Detalii', 'Details', 'Food type / Details']);
+  const qtyOrAmount = toNumber_(pick(['Cantitate / Suma RON', 'Cantitate / Sumă RON', 'Quantity / Amount RON']).replace(',', '.'), 1);
+  const paymentSourceRaw = pick(['Sursa platii', 'Sursa plății', 'Payment source']);
+  const paymentSource = normalizePaymentSource_(paymentSourceRaw);
+  const esteAutorizat = isAuthorizedTreasurer_(senderId, cfg.id_autorizat_pusculita);
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(5000);
+  let formGroupNotice = '';
+  try {
+    const lang = resolveLanguage_('', cfg);
+    if (actionType.indexOf('hran') !== -1 || actionType.indexOf('papa') !== -1 || actionType.indexOf('manc') !== -1 || actionType.indexOf('feed') !== -1) {
+      const foodType = normalizeFoodType_(details);
+      const feedRes = handleConfirmedFeeding_(ss, cfg, {
+        senderId: senderId,
+        senderName: senderName,
+        foodType: foodType,
+        quantity: qtyOrAmount > 0 ? qtyOrAmount : 1,
+        paymentSource: paymentSource,
+        channel: 'GoogleForm',
+        notes: details
+      });
+      if (!feedRes.duplicate) {
+        const lowNote = getLowStockWarning_(ss, cfg, lang);
+        formGroupNotice = (lang === 'en'
+          ? `Form: ${senderName} fed Mișu (${foodType}, ${paymentSource}).`
+          : `Formular: ${senderName} l-a hrănit pe Mișu (${foodType}, ${paymentSource}).`) + (lowNote ? ' ' + lowNote : '');
+      }
+    } else if (actionType.indexOf('donat') !== -1) {
+      logDonationEntry_(ss, {
+        senderId: senderId,
+        senderName: senderName,
+        tipMiscare: 'Donatie',
+        sumaRon: Math.abs(qtyOrAmount),
+        sursaPlata: 'Revolut',
+        autorizat: esteAutorizat,
+        confirmat: esteAutorizat,
+        descriere: details || 'Donație raportată prin Google Form'
+      });
+      formGroupNotice = lang === 'en'
+        ? `Form: ${senderName} logged a ${Math.abs(qtyOrAmount)} RON donation${esteAutorizat ? '' : ' (pending confirmation)'}.`
+        : `Formular: ${senderName} a raportat o donație de ${Math.abs(qtyOrAmount)} RON${esteAutorizat ? '' : ' (în așteptare confirmare)'}.`;
+    } else if (actionType.indexOf('cumpar') !== -1 || actionType.indexOf('achiz') !== -1 || actionType.indexOf('purch') !== -1) {
+      const purRes = handlePurchase_(ss, {
+        senderId: senderId,
+        senderName: senderName,
+        sursaPlata: paymentSource,
+        sumaRon: Math.abs(qtyOrAmount),
+        autorizat: esteAutorizat,
+        details: details,
+        foodType: normalizeFoodType_(details),
+        stockDelta: 1
+      });
+      if (!purRes.rejectedUnauthorized) {
+        formGroupNotice = lang === 'en'
+          ? `Form: ${senderName} logged food purchase (${paymentSource}).`
+          : `Formular: ${senderName} a înregistrat o achiziție de hrană (${paymentSource}).`;
+      }
+    } else if (actionType.indexOf('vizita') !== -1 || actionType.indexOf('vet') !== -1 || actionType.indexOf('doctor') !== -1) {
+      logVetVisit_(ss, {
+        dataProgramata: formatDate_(new Date()),
+        motiv: details || 'Control veterinar (Form)',
+        clinica: '',
+        costEstimativ: 0,
+        costFinal: paymentSource === 'Buget_Bloc' && esteAutorizat ? Math.abs(qtyOrAmount) : 0,
+        status: qtyOrAmount > 0 ? 'Efectuata' : 'Programata',
+        responsabil: senderName,
+        observatii: 'Sursă plată: ' + paymentSource,
+        sursaPlata: paymentSource,
+        autorizat: esteAutorizat,
+        senderId: senderId
+      });
+      formGroupNotice = lang === 'en'
+        ? `Form: ${senderName} logged a vet visit (${details || 'checkup'}).`
+        : `Formular: ${senderName} a înregistrat o vizită vet (${details || 'control'}).`;
+    } else if (actionType.indexOf('tratament') !== -1 || actionType.indexOf('treat') !== -1) {
+      checkOffVetTreatment_(ss, details || 'Tratament activ', senderName, '');
+      formGroupNotice = lang === 'en'
+        ? `Form: ${senderName} checked off vet treatment (${details || 'active'}).`
+        : `Formular: ${senderName} a bifat tratamentul (${details || 'activ'}).`;
+    } else if (actionType.indexOf('stoc') !== -1 || actionType.indexOf('stock') !== -1) {
+      const foodType = normalizeFoodType_(details);
+      adjustStock_(ss, foodType, qtyOrAmount, senderName);
+      formGroupNotice = lang === 'en'
+        ? `Form: ${senderName} updated stock (${foodType}).`
+        : `Formular: ${senderName} a actualizat stocul (${foodType}).`;
+    }
+  } finally {
+    lock.releaseLock();
+  }
+
+  if (formGroupNotice && !isQuietHours_(new Date(), cfg.ore_liniste_grup)) {
+    const groupId = getProp_('GROUP_CHAT_ID', '');
+    if (groupId) {
+      const msg = enforceReplyConstraints_(formGroupNotice, cfg, true, resolveLanguage_('', cfg));
+      sendExternalMessage_(groupId, msg);
+    }
+  }
+}
+
+// ============================================================================
+// SCHEDULED MAINTENANCE & PROACTIVE GROUP ALERTS
+// ============================================================================
+
+/**
+ * Cleans stale non-essential rows while enforcing minimum safety guards that
+ * ALWAYS preserve Donatii_Bani (financial history) and Vizite_Vet (medical history).
+ */
+function curataDateNerelevante() {
+  const ss = getSpreadsheet_();
+  const cfg = loadConfig_(ss);
+  const now = new Date();
+
+  // Minimum safety floors prevent accidental data wipe from bad config values
+  const retentieZile = Math.max(toNumber_(cfg.retentie_jurnal_zile, 60), 7);
+  const stergeNeconfirmateZile = Math.max(toNumber_(cfg.sterge_neconfirmate_zile, 7), 1);
+  const keepFinancial = toBool_(cfg.pastreaza_istoric_financiar, true);
+  const keepMedical = toBool_(cfg.pastreaza_istoric_medical, true);
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(5000);
+  try {
+    const stats = { deletedFeeding: 0, deletedLimits: 0, deletedProactive: 0 };
+
+    // 1) Jurnal_Hranire: prune stale unconfirmed rows + rows past retention
+    const hrSheet = ss.getSheetByName(SHEET_TABS.HRANIRE);
+    if (hrSheet && hrSheet.getLastRow() > 1) {
+      const data = hrSheet.getDataRange().getValues();
+      for (let r = data.length - 1; r >= 1; r--) {
+        const ts = parseDate_(data[r][0]);
+        if (!ts) continue;
+        const ageDays = (now.getTime() - ts.getTime()) / 86400000;
+        const confirmed = String(data[r][6]).toUpperCase() === 'TRUE';
+        if ((!confirmed && ageDays > stergeNeconfirmateZile) || ageDays > retentieZile) {
+          hrSheet.deleteRow(r + 1);
+          stats.deletedFeeding++;
+        }
+      }
+    }
+
+    // 2) Limite_Zi: keep only recent days (safety floor: at least 2 days kept)
+    const limSheet = ss.getSheetByName(SHEET_TABS.LIMITE_ZI);
+    if (limSheet && limSheet.getLastRow() > 1) {
+      const limitKeepDays = Math.max(Math.min(retentieZile, 30), 2);
+      const data = limSheet.getDataRange().getValues();
+      for (let r = data.length - 1; r >= 1; r--) {
+        const rowDate = parseDate_(data[r][0]);
+        if (!rowDate) continue;
+        const ageDays = (now.getTime() - rowDate.getTime()) / 86400000;
+        if (ageDays > limitKeepDays) {
+          limSheet.deleteRow(r + 1);
+          stats.deletedLimits++;
+        }
+      }
+    }
+
+    // 3) Jurnal_Proactiv: prune logs older than retention
+    const proSheet = ss.getSheetByName(SHEET_TABS.PROACTIV);
+    if (proSheet && proSheet.getLastRow() > 1) {
+      const data = proSheet.getDataRange().getValues();
+      for (let r = data.length - 1; r >= 1; r--) {
+        const ts = parseDate_(data[r][0]);
+        if (!ts) continue;
+        const ageDays = (now.getTime() - ts.getTime()) / 86400000;
+        if (ageDays > retentieZile) {
+          proSheet.deleteRow(r + 1);
+          stats.deletedProactive++;
+        }
+      }
+    }
+
+    // 4) SAFETY GUARDS: Donatii_Bani and Vizite_Vet are ALWAYS preserved!
+    if (keepFinancial) {
+      // Explicit no-op: Donatii_Bani rows are never deleted by curataDateNerelevante
+    }
+    if (keepMedical) {
+      // Explicit no-op: Vizite_Vet and Tratamente_Vet rows are never deleted by curataDateNerelevante
+    }
+    // Hard safety guard even if config flags were altered: Donatii_Bani and Vizite_Vet are never purged here.
+    Logger.log('curataDateNerelevante completed (Donatii_Bani & Vizite_Vet preserved): ' + JSON.stringify(stats));
+    return stats;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Optional proactive group alert check (run via time-driven trigger, e.g. hourly).
+ * Respects Max_Proactive_Grup_Zi, Min_Ore_Intre_Proactive, and Ore_Liniste_Grup.
+ */
+function verificaSiAnuntaPeGrup() {
+  const ss = getSpreadsheet_();
+  const cfg = loadConfig_(ss);
+  const now = new Date();
+
+  // 1) Respect quiet hours (e.g. "22-08")
+  if (isQuietHours_(now, cfg.ore_liniste_grup)) {
+    return { sent: false, reason: 'quiet_hours' };
+  }
+
+  // 2) Respect daily proactive cap and minimum hours between proactive posts
+  const props = PropertiesService.getScriptProperties();
+  const todayStr = formatDate_(now);
+  const lastDate = props.getProperty('PROACTIVE_LAST_DATE') || '';
+  let sentToday = lastDate === todayStr ? toNumber_(props.getProperty('PROACTIVE_COUNT_TODAY'), 0) : 0;
+
+  const maxDaily = toNumber_(cfg.max_proactive_grup_zi, 2);
+  if (sentToday >= maxDaily) {
+    return { sent: false, reason: 'max_proactive_grup_zi_reached' };
+  }
+
+  const lastTs = toNumber_(props.getProperty('PROACTIVE_LAST_TS'), 0);
+  const minHours = toNumber_(cfg.min_ore_intre_proactive, 6);
+  if (lastTs > 0 && (now.getTime() - lastTs) < minHours * 3600000) {
+    return { sent: false, reason: 'min_ore_intre_proactive_not_elapsed' };
+  }
+
+  // 3) Inspect needs: vet visits, vet treatments, stock, budget, special season
+  const alerts = collectProactiveAlerts_(ss, cfg, now);
+  if (alerts.length === 0) {
+    return { sent: false, reason: 'nothing_to_announce' };
+  }
+
+  const message = enforceReplyConstraints_(alerts.slice(0, 2).join(' '), cfg, true, resolveLanguage_('', cfg));
+  const groupId = getProp_('GROUP_CHAT_ID', '');
+  const delivered = groupId ? sendExternalMessage_(groupId, message) : false;
+
+  const proSheet = ss.getSheetByName(SHEET_TABS.PROACTIV);
+  if (proSheet) {
+    proSheet.appendRow([new Date(), 'Proactive_Alert', message, groupId || 'Log_Only']);
+  }
+
+  props.setProperty('PROACTIVE_LAST_DATE', todayStr);
+  props.setProperty('PROACTIVE_COUNT_TODAY', String(sentToday + 1));
+  props.setProperty('PROACTIVE_LAST_TS', String(now.getTime()));
+
+  return { sent: true, delivered: delivered, message: message };
+}
+
+/**
+ * One-time helper to initialize all required tabs and default Config/Stoc rows.
+ */
+function setupSheets() {
+  const ss = getSpreadsheet_();
+
+  const specs = [
+    {
+      name: SHEET_TABS.CONFIG,
+      headers: ['Cheie', 'Valoare', 'Descriere']
+    },
+    {
+      name: SHEET_TABS.HRANIRE,
+      headers: ['Timestamp', 'User_ID', 'Nume_Vecin', 'Tip_Hrana', 'Cantitate', 'Sursa_Plata', 'Confirmat', 'Sursa_Canal', 'Observatii']
+    },
+    {
+      name: SHEET_TABS.STOC,
+      headers: ['Element', 'Cantitate_Curenta', 'Unitate', 'Prag_Alerta', 'Ultima_Actualizare', 'Actualizat_De']
+    },
+    {
+      name: SHEET_TABS.DONATII,
+      headers: ['Timestamp', 'User_ID', 'Nume_Vecin', 'Tip_Miscare', 'Suma_RON', 'Sursa_Plata', 'Autorizat_Pusculita', 'Confirmat', 'Descriere']
+    },
+    {
+      name: SHEET_TABS.VIZITE_VET,
+      headers: ['ID_Vizita', 'Data_Programata', 'Motiv', 'Clinica_Vet', 'Cost_Estimativ_RON', 'Cost_Final_RON', 'Status', 'Responsabil', 'Observatii']
+    },
+    {
+      name: SHEET_TABS.TRATAMENTE_VET,
+      headers: ['ID_Tratament', 'Nume_Tratament', 'Doza_Frecventa', 'Data_Start', 'Data_Sfarsit', 'Ultima_Administrare', 'Administrat_De', 'Status', 'Observatii']
+    },
+    {
+      name: SHEET_TABS.LIMITE_ZI,
+      headers: ['Data', 'User_ID', 'Nume_Vecin', 'Mesaje_Astazi', 'Ultimul_Mesaj_Timestamp']
+    },
+    {
+      name: SHEET_TABS.PROACTIV,
+      headers: ['Timestamp', 'Tip_Alerta', 'Mesaj', 'Canal']
+    }
+  ];
+
+  for (let i = 0; i < specs.length; i++) {
+    let sh = ss.getSheetByName(specs[i].name);
+    if (!sh) {
+      sh = ss.insertSheet(specs[i].name);
+    }
+    if (sh.getLastRow() === 0) {
+      sh.appendRow(specs[i].headers);
+      sh.getRange(1, 1, 1, specs[i].headers.length).setFontWeight('bold');
+    }
+  }
+
+  const cfgSheet = ss.getSheetByName(SHEET_TABS.CONFIG);
+  if (cfgSheet.getLastRow() <= 1) {
+    const rows = [
+      ['Limba_Implicita', DEFAULT_CONFIG.limba_implicita, 'Limbă implicită răspunsuri: ro | en | auto'],
+      ['Bot_Name_Variants', DEFAULT_CONFIG.bot_name_variants.join(', '), 'Variante acceptate pentru menționare'],
+      ['Group_Requires_Mention_Or_Reply', 'TRUE', 'Răspunde pe grup doar la menționare sau reply'],
+      ['Private_Chat_Style', DEFAULT_CONFIG.private_chat_style, 'Stil conversație în privat'],
+      ['Max_Sentences_Per_Reply', DEFAULT_CONFIG.max_sentences_per_reply, 'Maxim propoziții per răspuns'],
+      ['Context_Grup_Scurt', 'TRUE', 'Context compact pe grup pentru cost minim'],
+      ['Frecventa_Barfa_Grup_1la1', DEFAULT_CONFIG.frecventa_barfa_grup_1la1, 'Frecvența replicilor jucăușe pe grup (1 din N)'],
+      ['Revolut_Link', DEFAULT_CONFIG.revolut_link, 'Link Revolut pentru donații'],
+      ['Titular_Revolut', DEFAULT_CONFIG.titular_revolut, 'Numele titularului Revolut'],
+      ['ID_Autorizat_Pusculita', DEFAULT_CONFIG.id_autorizat_pusculita, 'Telefon/ID autorizat să scadă din pușculiță'],
+      ['Nota_Donatie', DEFAULT_CONFIG.nota_donatie, 'Notă afișată la cererile de donație'],
+      ['Link_Sheet_Public', DEFAULT_CONFIG.link_sheet_public, 'Link Google Sheets (Viewer) pentru transparență'],
+      ['Fereastra_Anti_Duplicat_Min', DEFAULT_CONFIG.fereastra_anti_duplicat_min, 'Fereastră anti-duplicat hrănire (minute)'],
+      ['Limita_Mesaje_Zi_User', DEFAULT_CONFIG.limita_mesaje_zi_user, 'Mesaje AI maxime/zi per utilizator'],
+      ['Max_Caractere_Offtopic', DEFAULT_CONFIG.max_caractere_offtopic, 'Prag caractere pentru filtru off-topic (0 tokeni)'],
+      ['Max_Tokeni_Raspuns', DEFAULT_CONFIG.max_tokeni_raspuns, 'Limită maxOutputTokens pentru Gemini'],
+      ['Zile_Preaviz_Vet', DEFAULT_CONFIG.zile_preaviz_vet, 'Zile înainte pentru alertă vizită vet'],
+      ['Zile_Expirare_Alerta_Vet', DEFAULT_CONFIG.zile_expirare_alerta_vet, 'Zile după dată pentru expirare alertă vet'],
+      ['Alarme_Tratament_Vet', 'TRUE', 'Activează alertele zilnice de tratament'],
+      ['Sezon_Special', DEFAULT_CONFIG.sezon_special, 'Normal | Iarna | Canicula | Primavara_Purici'],
+      ['Prag_Alerte_Plicuri', DEFAULT_CONFIG.prag_alerte_plicuri, 'Prag alertă stoc plicuri'],
+      ['Prag_Alerte_Bobite_Kg', DEFAULT_CONFIG.prag_alerte_bobite_kg, 'Prag alertă stoc bobițe (kg)'],
+      ['Max_Proactive_Grup_Zi', DEFAULT_CONFIG.max_proactive_grup_zi, 'Maxim mesaje proactive pe grup/zi'],
+      ['Min_Ore_Intre_Proactive', DEFAULT_CONFIG.min_ore_intre_proactive, 'Minim ore între alerte proactive'],
+      ['Ore_Liniste_Grup', DEFAULT_CONFIG.ore_liniste_grup, 'Interval orar fără alerte proactive (ex: 22-08)'],
+      ['Ore_Alerta_Nehranit', DEFAULT_CONFIG.ore_alerta_nehranit, 'Ore fără hrănire confirmată înainte de alertă watchdog'],
+      ['Retentie_Jurnal_Zile', DEFAULT_CONFIG.retentie_jurnal_zile, 'Zile păstrare jurnal hrănire și loguri'],
+      ['Sterge_Neconfirmate_Zile', DEFAULT_CONFIG.sterge_neconfirmate_zile, 'Zile până la ștergerea intrărilor neconfirmate'],
+      ['Pastreaza_Istoric_Financiar', 'TRUE', 'Păstrează permanent Donatii_Bani'],
+      ['Pastreaza_Istoric_Medical', 'TRUE', 'Păstrează permanent Vizite_Vet și Tratamente_Vet']
+    ];
+    cfgSheet.getRange(2, 1, rows.length, 3).setValues(rows);
+  }
+
+  const stocSheet = ss.getSheetByName(SHEET_TABS.STOC);
+  if (stocSheet.getLastRow() <= 1) {
+    const now = new Date();
+    stocSheet.getRange(2, 1, 2, 6).setValues([
+      ['Plicuri', 10, 'buc', DEFAULT_CONFIG.prag_alerte_plicuri, now, 'Setup'],
+      ['Bobite_Kg', 2, 'kg', DEFAULT_CONFIG.prag_alerte_bobite_kg, now, 'Setup']
+    ]);
+  }
+}
+
+// ============================================================================
+// CORE BUSINESS LOGIC & GEMINI INTEGRATION
+// ============================================================================
+
+function callGemini_(apiKey, userText, incoming, cfg, snapshot, esteAutorizat, lang, recentHistory) {
+  const model = getProp_('GEMINI_MODEL', 'gemini-2.5-flash');
+  const url = 'https://generativelanguage.googleapis.com/v1beta/models/' +
+    encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(apiKey);
+
+  const systemPrompt = buildCompactSystemPrompt_(cfg, snapshot, incoming, esteAutorizat, lang);
+  const maxTokens = Math.max(toNumber_(cfg.max_tokeni_raspuns, 160), 64);
+
+  const contents = [];
+  if (Array.isArray(recentHistory) && recentHistory.length > 0) {
+    for (let i = 0; i < recentHistory.length; i++) {
+      contents.push(recentHistory[i]);
+    }
+  }
+  contents.push({
+    role: 'user',
+    parts: [{
+      text: 'Sender: ' + incoming.senderName +
+        ' | IsGroup: ' + incoming.isGroup +
+        ' | AuthorizedTreasurer: ' + esteAutorizat +
+        '\nMessage: ' + userText
+    }]
+  });
+
+  const payload = {
+    system_instruction: { parts: [{ text: systemPrompt }] },
+    contents: contents,
+    generationConfig: {
+      temperature: 0.3,
+      maxOutputTokens: maxTokens,
+      responseMimeType: 'application/json'
+    }
+  };
+
+  const resp = UrlFetchApp.fetch(url, {
+    method: 'post',
+    contentType: 'application/json',
+    payload: JSON.stringify(payload),
+    muteHttpExceptions: true
+  });
+
+  const code = resp.getResponseCode();
+  const body = resp.getContentText();
+  if (code < 200 || code >= 300) {
+    Logger.log('Gemini HTTP ' + code + ': ' + body);
+    return {
+      intent: 'STATUS',
+      actiune_confirmata: false,
+      reply: lang === 'en'
+        ? 'Meow! My AI brain blinked. Check the live sheet here: ' + cfg.link_sheet_public
+        : 'Miau! Am avut o mică pauză de semnal. Vezi situația live aici: ' + cfg.link_sheet_public
+    };
+  }
+
+  const parsed = JSON.parse(body);
+  const candidateText = parsed &&
+    parsed.candidates &&
+    parsed.candidates[0] &&
+    parsed.candidates[0].content &&
+    parsed.candidates[0].content.parts &&
+    parsed.candidates[0].content.parts[0] &&
+    parsed.candidates[0].content.parts[0].text;
+
+  if (!candidateText) {
+    return { intent: 'CHAT', actiune_confirmata: false, reply: '' };
+  }
+
+  try {
+    return JSON.parse(candidateText);
+  } catch (parseErr) {
+    return { intent: 'CHAT', actiune_confirmata: false, reply: String(candidateText) };
+  }
+}
+
+function buildCompactSystemPrompt_(cfg, snapshot, incoming, esteAutorizat, lang) {
+  const gossipMode = shouldAddGossip_(incoming.isGroup, cfg);
+  const styleNote = incoming.isGroup && toBool_(cfg.context_grup_scurt, true)
+    ? 'Group mode: extra concise, practical.' + (gossipMode ? ' Include 1 tiny playful cat remark.' : '')
+    : 'Private mode (' + cfg.private_chat_style + '): warm, brief, slightly humorous.';
+
+  return [
+    'You are "misu" (Mișu), a friendly community cat cared for by neighbors in an apartment building.',
+    lang === 'en'
+      ? 'Reply ONLY in English, max ' + toNumber_(cfg.max_sentences_per_reply, 2) + ' sentences.'
+      : 'Reply ONLY in natural Romanian WITH proper Romanian diacritics (ă, â, î, ș, ț) in every word, max ' + toNumber_(cfg.max_sentences_per_reply, 2) + ' sentences, even if the user wrote without diacritics.',
+    'Understand colloquial Romanian, diminutives, slang, and typos with or without diacritics: mancare/hrana/papa/papica, bobite/bobitze/boabe, conserva/pateu/plic, sominic/somnic/doarme, vet/vetrinar/veterinar/doctor.',
+    styleNote,
+    'Return ONLY valid JSON with keys:',
+    '{"intent":"HRANIRE|CUMPARATURA|DONATIE|CONFIRMARE_DONATIE|VIZITA_VET|TRATAMENT_VET|STATUS|CHAT",',
+    '"actiune_confirmata":boolean,',
+    '"tip_hrana":"Plicuri|Bobite_Kg|Apa|Altceva",',
+    '"cantitate":number,',
+    '"sursa_plata":"Din_Casa|Bani_Proprii|Buget_Bloc",',
+    '"suma_ron":number,"nume_donator":string,',
+    '"motiv_vet":string,"data_vet":string,"clinica_vet":string,"status_vet":"Programata|Efectuata",',
+    '"nume_tratament":string,',
+    '"reply":string}',
+    'Rules:',
+    '1) HRANIRE: set actiune_confirmata=true ONLY if user explicitly confirms Mișu was ALREADY fed (never for questions/guesses like "did he eat?").',
+    '2) 3 payment sources: Din_Casa (from building stock), Bani_Proprii (neighbor paid personally), Buget_Bloc (from shared piggy bank).',
+    '3) Only AuthorizedTreasurer=' + esteAutorizat + ' can deduct negative suma_ron from Buget_Bloc or use CONFIRMARE_DONATIE.',
+    '4) For DONATIE always mention Revolut: ' + cfg.revolut_link + ' (' + cfg.titular_revolut + ').',
+    'State: ' + JSON.stringify(snapshot)
+  ].join('\n');
+}
+
+function executeActionAndBuildReply_(ss, cfg, incoming, ai, esteAutorizat, lang) {
+  const intent = String(ai.intent || 'CHAT').toUpperCase();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(5000);
+  try {
+    if (intent === 'HRANIRE') {
+      if (!ai.actiune_confirmata) {
+        const lastFeed = getLastConfirmedFeeding_(ss);
+        if (ai.reply) return ai.reply;
+        return lastFeed
+          ? (lang === 'en'
+            ? `Last confirmed feeding: ${lastFeed.foodType} by ${lastFeed.user} at ${lastFeed.timeStr}.`
+            : `Ultima hrănire confirmată: ${lastFeed.foodType} de către ${lastFeed.user} la ${lastFeed.timeStr}.`)
+          : (lang === 'en' ? 'No confirmed feeding logged yet today.' : 'Nu am nicio hrănire confirmată încă azi.');
+      }
+
+      const feedRes = handleConfirmedFeeding_(ss, cfg, {
+        senderId: incoming.senderId,
+        senderName: incoming.senderName,
+        foodType: normalizeFoodType_(ai.tip_hrana),
+        quantity: toNumber_(ai.cantitate, 1) || 1,
+        paymentSource: normalizePaymentSource_(ai.sursa_plata),
+        channel: incoming.isGroup ? 'Group' : 'Private',
+        notes: incoming.text.slice(0, 120)
+      });
+
+      if (feedRes.duplicate) {
+        return lang === 'en'
+          ? `Hold on! ${feedRes.lastUser} already fed Mișu ${feedRes.minutesAgo} min ago (anti-duplicate ${cfg.fereastra_anti_duplicat_min} min).`
+          : `Stai așa! ${feedRes.lastUser} l-a hrănit deja pe Mișu acum ${feedRes.minutesAgo} min (anti-duplicat ${cfg.fereastra_anti_duplicat_min} min).`;
+      }
+
+      if (feedRes.paymentSource === 'Buget_Bloc' && toNumber_(ai.suma_ron, 0) > 0) {
+        if (esteAutorizat) {
+          logDonationEntry_(ss, {
+            senderId: incoming.senderId,
+            senderName: incoming.senderName,
+            tipMiscare: 'Cheltuiala_Hrana',
+            sumaRon: -Math.abs(toNumber_(ai.suma_ron, 0)),
+            sursaPlata: 'Buget_Bloc',
+            autorizat: true,
+            confirmat: true,
+            descriere: 'Hrană Buget_Bloc: ' + feedRes.foodType
+          });
+        } else {
+          return lang === 'en'
+            ? `Feeding logged, but only ${cfg.titular_revolut} can deduct from Buget_Bloc.`
+            : `Hrănirea a fost notată, dar doar ${cfg.titular_revolut} poate scădea sume din Buget_Bloc.`;
+        }
+      }
+
+      const lowStockNote = getLowStockWarning_(ss, cfg, lang);
+      return (ai.reply || (lang === 'en' ? 'Purr! Feeding logged.' : 'Miau, mulțumesc! Am notat hrănirea.')) +
+        (lowStockNote ? ' ' + lowStockNote : '');
+    }
+
+    if (intent === 'DONATIE') {
+      const suma = Math.abs(toNumber_(ai.suma_ron, 0));
+      if (ai.actiune_confirmata && suma > 0) {
+        logDonationEntry_(ss, {
+          senderId: incoming.senderId,
+          senderName: incoming.senderName,
+          tipMiscare: 'Donatie',
+          sumaRon: suma,
+          sursaPlata: 'Revolut',
+          autorizat: esteAutorizat,
+          confirmat: esteAutorizat,
+          descriere: incoming.text.slice(0, 120)
+        });
+      }
+      const donationInfo = `Revolut: ${cfg.revolut_link} (${cfg.titular_revolut}) — ${cfg.nota_donatie}`;
+      if (ai.reply && ai.reply.indexOf(cfg.revolut_link) !== -1 && ai.reply.indexOf(cfg.titular_revolut) !== -1) {
+        return ai.reply;
+      }
+      return donationInfo;
+    }
+
+    if (intent === 'CONFIRMARE_DONATIE') {
+      if (!esteAutorizat) {
+        return lang === 'en'
+          ? `Only ${cfg.titular_revolut} is authorized to confirm pending donations.`
+          : `Doar ${cfg.titular_revolut} este autorizat să confirme donațiile în așteptare.`;
+      }
+      const confRes = confirmPendingDonations_(ss, ai.nume_donator || '', toNumber_(ai.suma_ron, 0));
+      if (confRes.confirmedCount === 0) {
+        return lang === 'en'
+          ? 'There are no matching pending donations to confirm.'
+          : 'Nu există donații în așteptare care să corespundă pentru confirmare.';
+      }
+      const newBalance = getPiggyBankBalance_(ss);
+      return lang === 'en'
+        ? `Confirmed ${confRes.confirmedCount} donation(s) (+${confRes.totalRon} RON). New piggy bank balance: ${newBalance} RON.`
+        : `Am confirmat ${confRes.confirmedCount} donație/donații (+${confRes.totalRon} RON). Sold nou pușculiță: ${newBalance} RON.`;
+    }
+
+    if (intent === 'CUMPARATURA') {
+      const sursa = normalizePaymentSource_(ai.sursa_plata);
+      const suma = Math.abs(toNumber_(ai.suma_ron, 0));
+      if (ai.actiune_confirmata) {
+        const res = handlePurchase_(ss, {
+          senderId: incoming.senderId,
+          senderName: incoming.senderName,
+          sursaPlata: sursa,
+          sumaRon: suma,
+          autorizat: esteAutorizat,
+          details: incoming.text.slice(0, 120),
+          foodType: normalizeFoodType_(ai.tip_hrana),
+          stockDelta: toNumber_(ai.cantitate, 1) || 1
+        });
+        if (res.rejectedUnauthorized) {
+          return lang === 'en'
+            ? `Only ${cfg.titular_revolut} is authorized to deduct ${suma} RON from Buget_Bloc.`
+            : `Doar ${cfg.titular_revolut} este autorizat să scadă ${suma} RON din pușculița Buget_Bloc.`;
+        }
+      }
+      return ai.reply || (lang === 'en' ? 'Purchase recorded in the sheet.' : 'Achiziția a fost înregistrată în tabel.');
+    }
+
+    if (intent === 'VIZITA_VET') {
+      if (ai.actiune_confirmata) {
+        const sursa = normalizePaymentSource_(ai.sursa_plata);
+        const suma = Math.abs(toNumber_(ai.suma_ron, 0));
+        const res = logVetVisit_(ss, {
+          dataProgramata: ai.data_vet || formatDate_(new Date()),
+          motiv: ai.motiv_vet || incoming.text.slice(0, 100),
+          clinica: ai.clinica_vet || '',
+          costEstimativ: ai.status_vet === 'Programata' ? suma : 0,
+          costFinal: ai.status_vet === 'Efectuata' ? suma : 0,
+          status: ai.status_vet === 'Efectuata' ? 'Efectuata' : 'Programata',
+          responsabil: incoming.senderName,
+          observatii: 'Sursa: ' + sursa,
+          sursaPlata: sursa,
+          autorizat: esteAutorizat,
+          senderId: incoming.senderId
+        });
+        if (res.rejectedUnauthorized) {
+          return lang === 'en'
+            ? `Vet visit saved, but only ${cfg.titular_revolut} can deduct the cost from Buget_Bloc.`
+            : `Vizita vet a fost salvată, dar doar ${cfg.titular_revolut} poate scădea costul din Buget_Bloc.`;
+        }
+      }
+      return ai.reply || (lang === 'en' ? 'Vet visit updated in Vizite_Vet.' : 'Vizita la veterinar a fost înregistrată în Vizite_Vet.');
+    }
+
+    if (intent === 'TRATAMENT_VET') {
+      if (ai.actiune_confirmata) {
+        checkOffVetTreatment_(ss, ai.nume_tratament || incoming.text.slice(0, 60), incoming.senderName, incoming.text.slice(0, 100));
+      }
+      return ai.reply || (lang === 'en' ? 'Vet treatment checked off!' : 'Tratamentul a fost bifat în Tratamente_Vet!');
+    }
+
+    return ai.reply || buildQuickStatusText_(ss, cfg, lang);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// ============================================================================
+// SHEET OPERATIONS (Feeding, Stock, Piggy Bank, Vet, Limits)
+// ============================================================================
+
+function handleConfirmedFeeding_(ss, cfg, opts) {
+  const hrSheet = ss.getSheetByName(SHEET_TABS.HRANIRE);
+  const now = new Date();
+  const windowMin = toNumber_(cfg.fereastra_anti_duplicat_min, 15);
+
+  // Anti-duplicate check within Fereastra_Anti_Duplicat_Min
+  const lastFeed = getLastConfirmedFeeding_(ss);
+  if (lastFeed) {
+    const diffMin = (now.getTime() - lastFeed.date.getTime()) / 60000;
+    if (diffMin >= 0 && diffMin < windowMin) {
+      return {
+        duplicate: true,
+        minutesAgo: Math.max(1, Math.round(diffMin)),
+        lastUser: lastFeed.user
+      };
+    }
+  }
+
+  hrSheet.appendRow([
+    now,
+    opts.senderId,
+    opts.senderName,
+    opts.foodType,
+    opts.quantity,
+    opts.paymentSource,
+    'TRUE',
+    opts.channel || 'Chat',
+    opts.notes || ''
+  ]);
+
+  // Decrement common building stock only when fed from Din_Casa
+  if (opts.paymentSource === 'Din_Casa' && (opts.foodType === 'Plicuri' || opts.foodType === 'Bobite_Kg')) {
+    let delta = -Math.abs(opts.quantity);
+    if (opts.foodType === 'Bobite_Kg') {
+      // Treat >= 10 as grams, 1..9 as meal portions (~80g each), < 1 as direct kg
+      const q = Math.abs(opts.quantity);
+      delta = q >= 10 ? -(q / 1000) : (q >= 1 ? -(q * 0.08) : -q);
+    }
+    adjustStock_(ss, opts.foodType, delta, opts.senderName);
+  }
+
+  return { duplicate: false, foodType: opts.foodType, paymentSource: opts.paymentSource };
+}
+
+function handlePurchase_(ss, opts) {
+  const sursa = opts.sursaPlata;
+  if (sursa === 'Buget_Bloc') {
+    if (!opts.autorizat) {
+      return { rejectedUnauthorized: true };
+    }
+    if (opts.sumaRon > 0) {
+      logDonationEntry_(ss, {
+        senderId: opts.senderId,
+        senderName: opts.senderName,
+        tipMiscare: 'Cheltuiala_Buget_Bloc',
+        sumaRon: -Math.abs(opts.sumaRon),
+        sursaPlata: 'Buget_Bloc',
+        autorizat: true,
+        confirmat: true,
+        descriere: opts.details || 'Achiziție din Buget_Bloc'
+      });
+    }
+  } else if (sursa === 'Bani_Proprii') {
+    // Transparent log with 0 RON deduction from piggy bank
+    logDonationEntry_(ss, {
+      senderId: opts.senderId,
+      senderName: opts.senderName,
+      tipMiscare: 'Achizitie_Bani_Proprii',
+      sumaRon: 0,
+      sursaPlata: 'Bani_Proprii',
+      autorizat: opts.autorizat,
+      confirmat: true,
+      descriere: opts.details || 'Achiziție din bani proprii'
+    });
+  }
+
+  if (opts.foodType === 'Plicuri' || opts.foodType === 'Bobite_Kg') {
+    adjustStock_(ss, opts.foodType, Math.abs(opts.stockDelta || 1), opts.senderName);
+  }
+  return { rejectedUnauthorized: false };
+}
+
+function confirmPendingDonations_(ss, donorNameFilter, amountFilter) {
+  const donSheet = ss.getSheetByName(SHEET_TABS.DONATII);
+  if (!donSheet || donSheet.getLastRow() <= 1) {
+    return { confirmedCount: 0, totalRon: 0 };
+  }
+
+  const data = donSheet.getDataRange().getValues();
+  const normFilter = stripDiacritics_(String(donorNameFilter || '').toLowerCase()).trim();
+  let confirmedCount = 0;
+  let totalRon = 0;
+
+  for (let r = data.length - 1; r >= 1; r--) {
+    if (String(data[r][7]).toUpperCase() === 'TRUE') continue;
+    if (String(data[r][3]) !== 'Donatie') continue;
+    const rowName = stripDiacritics_(String(data[r][2] || '').toLowerCase());
+    const rowAmount = toNumber_(data[r][4], 0);
+    const nameMatch = !normFilter || rowName.indexOf(normFilter) !== -1;
+    const amountMatch = !amountFilter || Math.abs(rowAmount - amountFilter) < 0.01;
+    if (nameMatch && amountMatch) {
+      donSheet.getRange(r + 1, 7, 1, 2).setValues([['TRUE', 'TRUE']]);
+      confirmedCount++;
+      totalRon += rowAmount;
+      if (normFilter || amountFilter) break; // confirm specific match when targeted
+    }
+  }
+
+  return { confirmedCount: confirmedCount, totalRon: Math.round(totalRon * 100) / 100 };
+}
+
+function logDonationEntry_(ss, entry) {
+  const donSheet = ss.getSheetByName(SHEET_TABS.DONATII);
+  donSheet.appendRow([
+    new Date(),
+    entry.senderId,
+    entry.senderName,
+    entry.tipMiscare,
+    entry.sumaRon,
+    entry.sursaPlata,
+    entry.autorizat ? 'TRUE' : 'FALSE',
+    entry.confirmat ? 'TRUE' : 'FALSE',
+    entry.descriere || ''
+  ]);
+}
+
+function logVetVisit_(ss, visit) {
+  const vetSheet = ss.getSheetByName(SHEET_TABS.VIZITE_VET);
+  const id = 'VET-' + Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Europe/Bucharest', 'yyyyMMdd-HHmmss');
+  vetSheet.appendRow([
+    id,
+    visit.dataProgramata,
+    visit.motiv,
+    visit.clinica || '',
+    visit.costEstimativ || 0,
+    visit.costFinal || 0,
+    visit.status || 'Programata',
+    visit.responsabil,
+    visit.observatii || ''
+  ]);
+
+  if (visit.status === 'Efectuata' && visit.costFinal > 0 && visit.sursaPlata === 'Buget_Bloc') {
+    if (!visit.autorizat) {
+      return { rejectedUnauthorized: true, id: id };
+    }
+    logDonationEntry_(ss, {
+      senderId: visit.senderId,
+      senderName: visit.responsabil,
+      tipMiscare: 'Cheltuiala_Vet',
+      sumaRon: -Math.abs(visit.costFinal),
+      sursaPlata: 'Buget_Bloc',
+      autorizat: true,
+      confirmat: true,
+      descriere: 'Vizită vet ' + id + ': ' + visit.motiv
+    });
+  }
+  return { rejectedUnauthorized: false, id: id };
+}
+
+function checkOffVetTreatment_(ss, treatmentName, adminName, notes) {
+  const trSheet = ss.getSheetByName(SHEET_TABS.TRATAMENTE_VET);
+  const data = trSheet.getDataRange().getValues();
+  const targetNorm = stripDiacritics_(treatmentName.toLowerCase());
+  const now = new Date();
+
+  for (let r = 1; r < data.length; r++) {
+    const status = String(data[r][7] || '').toLowerCase();
+    const rowName = stripDiacritics_(String(data[r][1] || '').toLowerCase());
+    if (status === 'activ' && (rowName.indexOf(targetNorm) !== -1 || targetNorm.indexOf(rowName) !== -1 || targetNorm === 'tratament activ')) {
+      trSheet.getRange(r + 1, 6, 1, 2).setValues([[now, adminName]]);
+      if (notes) {
+        trSheet.getRange(r + 1, 9).setValue(notes);
+      }
+      return true;
+    }
+  }
+
+  const id = 'TR-' + Utilities.formatDate(now, Session.getScriptTimeZone() || 'Europe/Bucharest', 'yyyyMMdd-HHmmss');
+  trSheet.appendRow([id, treatmentName, 'Zilnic', formatDate_(now), '', now, adminName, 'Activ', notes || '']);
+  return true;
+}
+
+function adjustStock_(ss, element, delta, updatedBy) {
+  const stocSheet = ss.getSheetByName(SHEET_TABS.STOC);
+  if (!stocSheet) return;
+  const data = stocSheet.getDataRange().getValues();
+  for (let r = 1; r < data.length; r++) {
+    if (String(data[r][0]) === element) {
+      const current = toNumber_(data[r][1], 0);
+      const next = Math.max(0, Math.round((current + delta) * 100) / 100);
+      stocSheet.getRange(r + 1, 2).setValue(next);
+      stocSheet.getRange(r + 1, 5, 1, 2).setValues([[new Date(), updatedBy || 'Bot']]);
+      return next;
+    }
+  }
+  return null;
+}
+
+function checkAndIncrementDailyLimit_(ss, senderId, senderName, cfg) {
+  const maxPerDay = toNumber_(cfg.limita_mesaje_zi_user, 12);
+  const todayStr = formatDate_(new Date());
+  const normId = normalizeId_(senderId) || String(senderId || 'anon');
+  const cacheKey = 'lim_' + todayStr + '_' + normId;
+
+  // Fast CacheService short-circuit when user already hit daily limit (0 Sheet reads)
+  const cachedCount = getCacheValue_(cacheKey);
+  if (cachedCount !== null) {
+    const cNum = toNumber_(cachedCount, 0);
+    if (cNum >= maxPerDay) {
+      return { allowed: false, count: cNum, limit: maxPerDay, fromCache: true };
+    }
+  }
+
+  const limSheet = ss.getSheetByName(SHEET_TABS.LIMITE_ZI);
+  if (!limSheet) return { allowed: true, limit: maxPerDay };
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(5000);
+  try {
+    const data = limSheet.getDataRange().getValues();
+
+    for (let r = data.length - 1; r >= 1; r--) {
+      const rowDate = formatDate_(parseDate_(data[r][0]) || data[r][0]);
+      const rowId = String(data[r][1]);
+      if (rowDate === todayStr && rowId === normId) {
+        const count = toNumber_(data[r][3], 0);
+        if (count >= maxPerDay) {
+          putCacheValue_(cacheKey, String(count), 21600);
+          return { allowed: false, count: count, limit: maxPerDay };
+        }
+        const nextCount = count + 1;
+        limSheet.getRange(r + 1, 4, 1, 2).setValues([[nextCount, new Date()]]);
+        putCacheValue_(cacheKey, String(nextCount), 21600);
+        return { allowed: true, count: nextCount, limit: maxPerDay };
+      }
+    }
+
+    limSheet.appendRow([todayStr, normId, senderName || normId, 1, new Date()]);
+    putCacheValue_(cacheKey, '1', 21600);
+    return { allowed: true, count: 1, limit: maxPerDay };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// ============================================================================
+// STATE SNAPSHOTS & PROACTIVE ALERT COLLECTORS
+// ============================================================================
+
+function buildStateSnapshot_(ss, cfg, isGroup) {
+  const stock = getStockMap_(ss);
+  const balance = getPiggyBankBalance_(ss);
+  const lastFeed = getLastConfirmedFeeding_(ss);
+  const pendingDonations = getPendingDonationsCount_(ss);
+
+  const snapshot = {
+    sold_pusculita_ron: balance,
+    stoc_plicuri: stock.Plicuri || 0,
+    stoc_bobite_kg: stock.Bobite_Kg || 0,
+    sezon_special: cfg.sezon_special,
+    ultima_hranire: lastFeed ? (lastFeed.foodType + ' (' + lastFeed.user + ' @ ' + lastFeed.timeStr + ')') : 'necunoscută'
+  };
+
+  if (pendingDonations > 0) {
+    snapshot.donatii_neconfirmate = pendingDonations;
+  }
+
+  if (!isGroup || !toBool_(cfg.context_grup_scurt, true)) {
+    snapshot.revolut_link = cfg.revolut_link;
+    snapshot.titular_revolut = cfg.titular_revolut;
+    snapshot.link_sheet_public = cfg.link_sheet_public;
+  }
+  return snapshot;
+}
+
+function getPendingDonationsCount_(ss) {
+  const donSheet = ss.getSheetByName(SHEET_TABS.DONATII);
+  if (!donSheet || donSheet.getLastRow() <= 1) return 0;
+  const data = donSheet.getDataRange().getValues();
+  let count = 0;
+  for (let r = 1; r < data.length; r++) {
+    if (String(data[r][3]) === 'Donatie' && String(data[r][7]).toUpperCase() !== 'TRUE') {
+      count++;
+    }
+  }
+  return count;
+}
+
+function collectProactiveAlerts_(ss, cfg, now) {
+  const alerts = [];
+  const stock = getStockMap_(ss);
+  const balance = getPiggyBankBalance_(ss);
+
+  // Feeding watchdog: alert if Mișu hasn't had a confirmed meal for >= Ore_Alerta_Nehranit
+  const maxUnfedHours = toNumber_(cfg.ore_alerta_nehranit, 14);
+  if (maxUnfedHours > 0) {
+    const lastFeed = getLastConfirmedFeeding_(ss);
+    if (lastFeed) {
+      const hoursSince = (now.getTime() - lastFeed.date.getTime()) / 3600000;
+      if (hoursSince >= maxUnfedHours) {
+        alerts.push('Nu avem nicio hrănire confirmată de ' + Math.floor(hoursSince) + ' ore — verificați dacă a mâncat Mișu!');
+      }
+    }
+  }
+
+  // Low stock
+  if ((stock.Plicuri || 0) <= toNumber_(cfg.prag_alerte_plicuri, 5)) {
+    alerts.push('Stoc mic de plicuri (' + (stock.Plicuri || 0) + ' buc).');
+  }
+  if ((stock.Bobite_Kg || 0) <= toNumber_(cfg.prag_alerte_bobite_kg, 1)) {
+    alerts.push('Stoc mic de bobițe (' + (stock.Bobite_Kg || 0) + ' kg).');
+  }
+
+  // Low budget
+  if (balance <= 0) {
+    alerts.push('Pușculița lui Mișu este la ' + balance + ' RON — Revolut: ' + cfg.revolut_link + ' (' + cfg.titular_revolut + ').');
+  }
+
+  // Upcoming / expiring vet visits
+  const vetSheet = ss.getSheetByName(SHEET_TABS.VIZITE_VET);
+  if (vetSheet && vetSheet.getLastRow() > 1) {
+    const preaviz = toNumber_(cfg.zile_preaviz_vet, 2);
+    const expirare = toNumber_(cfg.zile_expirare_alerta_vet, 2);
+    const data = vetSheet.getDataRange().getValues();
+    for (let r = 1; r < data.length; r++) {
+      if (String(data[r][6]) !== 'Programata') continue;
+      const d = parseDate_(data[r][1]);
+      if (!d) continue;
+      const diffDays = (d.getTime() - now.getTime()) / 86400000;
+      if (diffDays <= preaviz && diffDays >= -expirare) {
+        alerts.push('Vizită vet programată (' + formatDate_(d) + '): ' + data[r][2] + '.');
+        break;
+      }
+    }
+  }
+
+  // Active vet treatments not yet given today
+  if (toBool_(cfg.alarme_tratament_vet, true)) {
+    const trSheet = ss.getSheetByName(SHEET_TABS.TRATAMENTE_VET);
+    if (trSheet && trSheet.getLastRow() > 1) {
+      const todayStr = formatDate_(now);
+      const data = trSheet.getDataRange().getValues();
+      for (let r = 1; r < data.length; r++) {
+        if (String(data[r][7]).toLowerCase() !== 'activ') continue;
+        const lastAdmin = parseDate_(data[r][5]);
+        if (!lastAdmin || formatDate_(lastAdmin) !== todayStr) {
+          alerts.push('Reminder tratament azi: ' + data[r][1] + ' (' + data[r][2] + ').');
+          break;
+        }
+      }
+    }
+  }
+
+  // Special season notice
+  if (cfg.sezon_special && String(cfg.sezon_special).toLowerCase() !== 'normal') {
+    alerts.push('Atenție sezon (' + cfg.sezon_special + '): verificați apa și adăpostul lui Mișu.');
+  }
+
+  return alerts;
+}
+
+function getLastConfirmedFeeding_(ss) {
+  const hrSheet = ss.getSheetByName(SHEET_TABS.HRANIRE);
+  if (!hrSheet || hrSheet.getLastRow() <= 1) return null;
+  const data = hrSheet.getDataRange().getValues();
+  for (let r = data.length - 1; r >= 1; r--) {
+    if (String(data[r][6]).toUpperCase() === 'TRUE') {
+      const dt = parseDate_(data[r][0]);
+      if (!dt) continue;
+      return {
+        date: dt,
+        timeStr: Utilities.formatDate(dt, Session.getScriptTimeZone() || 'Europe/Bucharest', 'HH:mm'),
+        user: String(data[r][2] || data[r][1]),
+        foodType: String(data[r][3] || 'Hrană')
+      };
+    }
+  }
+  return null;
+}
+
+function getStockMap_(ss) {
+  const map = {};
+  const stocSheet = ss.getSheetByName(SHEET_TABS.STOC);
+  if (!stocSheet || stocSheet.getLastRow() <= 1) return map;
+  const data = stocSheet.getDataRange().getValues();
+  for (let r = 1; r < data.length; r++) {
+    map[String(data[r][0])] = toNumber_(data[r][1], 0);
+  }
+  return map;
+}
+
+function getPiggyBankBalance_(ss) {
+  const donSheet = ss.getSheetByName(SHEET_TABS.DONATII);
+  if (!donSheet || donSheet.getLastRow() <= 1) return 0;
+  const data = donSheet.getDataRange().getValues();
+  let total = 0;
+  for (let r = 1; r < data.length; r++) {
+    if (String(data[r][7]).toUpperCase() === 'TRUE') {
+      total += toNumber_(data[r][4], 0);
+    }
+  }
+  return Math.round(total * 100) / 100;
+}
+
+function getLowStockWarning_(ss, cfg, lang) {
+  const stock = getStockMap_(ss);
+  const low = [];
+  if ((stock.Plicuri || 0) <= toNumber_(cfg.prag_alerte_plicuri, 5)) {
+    low.push('Plicuri: ' + (stock.Plicuri || 0));
+  }
+  if ((stock.Bobite_Kg || 0) <= toNumber_(cfg.prag_alerte_bobite_kg, 1)) {
+    low.push('Bobițe: ' + (stock.Bobite_Kg || 0) + ' kg');
+  }
+  if (low.length === 0) return '';
+  return (lang === 'en' ? 'Low stock alert: ' : 'Atenție stoc mic: ') + low.join(', ') + '.';
+}
+
+function buildQuickStatusText_(ss, cfg, lang) {
+  const stock = getStockMap_(ss);
+  const balance = getPiggyBankBalance_(ss);
+  const lastFeed = getLastConfirmedFeeding_(ss);
+  if (lang === 'en') {
+    return `Piggy bank: ${balance} RON | Stock: ${stock.Plicuri || 0} pouches, ${stock.Bobite_Kg || 0} kg kibble` +
+      (lastFeed ? ` | Last fed: ${lastFeed.timeStr} (${lastFeed.user}).` : '.');
+  }
+  return `Pușculiță: ${balance} RON | Stoc: ${stock.Plicuri || 0} plicuri, ${stock.Bobite_Kg || 0} kg bobițe` +
+    (lastFeed ? ` | Ultima masă: ${lastFeed.timeStr} (${lastFeed.user}).` : '.');
+}
+
+// ============================================================================
+// CONFIG, NORMALIZATION & FILTER HELPERS
+// ============================================================================
+
+function loadConfig_(ss) {
+  const cfg = Object.assign({}, DEFAULT_CONFIG);
+  const cfgSheet = ss.getSheetByName(SHEET_TABS.CONFIG);
+  if (!cfgSheet || cfgSheet.getLastRow() <= 1) return cfg;
+
+  const data = cfgSheet.getDataRange().getValues();
+  for (let r = 1; r < data.length; r++) {
+    const rawKey = String(data[r][0] || '').trim();
+    if (!rawKey) continue;
+    const key = rawKey.toLowerCase();
+    const val = data[r][1];
+    if (key === 'bot_name_variants') {
+      cfg[key] = String(val).split(',').map(function(s) { return s.trim(); }).filter(Boolean);
+    } else if (val !== '' && val !== null && val !== undefined) {
+      cfg[key] = val;
+    }
+  }
+  return cfg;
+}
+
+/**
+ * Strips Romanian and Unicode diacritics and normalizes cedilla/comma variants.
+ */
+function stripDiacritics_(str) {
+  return String(str || '')
+    .replace(/[șş]/g, 's')
+    .replace(/[ȘŞ]/g, 'S')
+    .replace(/[țţ]/g, 't')
+    .replace(/[ȚŢ]/g, 'T')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
+/**
+ * Checks whether text mentions any bot name variant (misu / mișu / mishu)
+ * regardless of uppercase/lowercase or diacritics.
+ */
+function containsBotMention_(text, variants) {
+  const normText = stripDiacritics_(text).toLowerCase();
+  const list = Array.isArray(variants) && variants.length > 0
+    ? variants
+    : DEFAULT_CONFIG.bot_name_variants;
+
+  const seen = {};
+  for (let i = 0; i < list.length; i++) {
+    const normVar = stripDiacritics_(String(list[i])).toLowerCase().trim();
+    if (!normVar || seen[normVar]) continue;
+    seen[normVar] = true;
+    const escaped = normVar.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const regex = new RegExp('(^|[^a-z0-9])' + escaped + '([^a-z0-9]|$)', 'i');
+    if (regex.test(normText)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Normalizes phone numbers / chat IDs (e.g. +407..., 00407..., 07..., 407...@c.us -> 407...).
+ */
+function normalizeId_(rawId) {
+  if (!rawId) return '';
+  let s = String(rawId).trim().toLowerCase();
+  s = s.replace(/@(c\.us|s\.whatsapp\.net|g\.us|lid)$/i, '');
+  const digitsOnly = s.replace(/[^0-9]/g, '');
+  if (digitsOnly.length >= 9) {
+    if (digitsOnly.indexOf('0040') === 0) return digitsOnly.slice(2);
+    if (digitsOnly.length === 10 && digitsOnly.indexOf('07') === 0) return '4' + digitsOnly;
+    return digitsOnly;
+  }
+  return s.replace(/[^a-z0-9_]/g, '');
+}
+
+function isAuthorizedTreasurer_(senderId, authorizedConfigVal) {
+  const normSender = normalizeId_(senderId);
+  if (!normSender) return false;
+  const list = String(authorizedConfigVal || '').split(',');
+  for (let i = 0; i < list.length; i++) {
+    const normAuth = normalizeId_(list[i]);
+    if (normAuth && normAuth === normSender) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function hasRelevantKeywords_(text) {
+  const norm = stripDiacritics_(text).toLowerCase();
+  for (let i = 0; i < DOMAIN_KEYWORDS.length; i++) {
+    if (norm.indexOf(DOMAIN_KEYWORDS[i]) !== -1) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function resolveLanguage_(text, cfg) {
+  const pref = stripDiacritics_(String((cfg && cfg.limba_implicita) || 'ro').trim().toLowerCase());
+  if (pref === 'ro' || pref === 'romana' || pref === 'romanian') return 'ro';
+  if (pref === 'en' || pref === 'english' || pref === 'engleza') return 'en';
+  return detectLanguage_(text);
+}
+
+function detectLanguage_(text) {
+  const norm = stripDiacritics_(text).toLowerCase();
+  const enHits = (norm.match(/\b(the|and|cat|feed|fed|food|donate|vet|stock|hello|hi|please|how|much|did|any|water|treat)\b/g) || []).length;
+  const roHits = (norm.match(/\b(si|pisic|pisoi|hrana|hranit|mancat|mancare|papa|papica|plic|conserva|bobite|bobitze|boabe|sominic|somnic|donat|bani|pusculita|vetrinar|veterinar|doctor|stoc|buna|salut|cat|cand|azi|apa)\b/g) || []).length;
+  return enHits > roHits ? 'en' : 'ro';
+}
+
+const RO_DIACRITIC_MAP = {
+  misu: 'mișu',
+  pusculita: 'pușculiță',
+  hranit: 'hrănit',
+  hranire: 'hrănire',
+  hranirea: 'hrănirea',
+  mancare: 'mâncare',
+  mancarea: 'mâncarea',
+  mancat: 'mâncat',
+  papa: 'papă',
+  bobite: 'bobițe',
+  bobitze: 'bobițe',
+  boabitze: 'boabe',
+  multumesc: 'mulțumesc',
+  multumim: 'mulțumim',
+  sanatos: 'sănătos',
+  sanatoasa: 'sănătoasă',
+  inregistrat: 'înregistrat',
+  inregistrata: 'înregistrată',
+  programata: 'programată',
+  efectuata: 'efectuată',
+  confirmata: 'confirmată',
+  neconfirmata: 'neconfirmată',
+  donatie: 'donație',
+  donatii: 'donații',
+  atentie: 'atenție',
+  situatie: 'situație',
+  situatia: 'situația',
+  stiu: 'știu',
+  stiti: 'știți',
+  si: 'și',
+  intotdeauna: 'întotdeauna',
+  astazi: 'astăzi',
+  maine: 'mâine',
+  tarziu: 'târziu',
+  putin: 'puțin',
+  raman: 'rămân',
+  ramas: 'rămas',
+  ramasa: 'rămasă',
+  saptamana: 'săptămâna',
+  intrebare: 'întrebare',
+  flamand: 'flămând',
+  flamanda: 'flămândă',
+  capuse: 'căpușe',
+  picaturi: 'picături',
+  adapost: 'adăpost',
+  culcus: 'culcuș',
+  intrebati: 'întrebați',
+  verificati: 'verificați',
+  puteti: 'puteți',
+  rugam: 'rugăm',
+  daca: 'dacă',
+  cand: 'când',
+  cati: 'câți',
+  cate: 'câte',
+  incat: 'încât',
+  inainte: 'înainte',
+  dupa: 'după',
+  fara: 'fără',
+  langa: 'lângă',
+  inapoi: 'înapoi',
+  neata: 'neața',
+  dimineata: 'dimineața',
+  vetrinar: 'veterinar',
+  sominic: 'somnic'
+};
+
+/**
+ * Restores proper Romanian diacritics on unambiguous Romanian words while
+ * leaving URLs, Sheet tab names, and enum identifiers untouched.
+ */
+function ensureRomanianDiacritics_(text) {
+  const placeholders = [];
+  let safe = String(text || '').replace(
+    /(https?:\/\/\S+|\b(?:Buget_Bloc|Bani_Proprii|Din_Casa|Jurnal_Hranire|Stoc_Hrana|Donatii_Bani|Vizite_Vet|Tratamente_Vet|Limite_Zi|Jurnal_Proactiv|Bobite_Kg)\b)/g,
+    function(m) {
+      const tok = '__RO_TOK_' + placeholders.length + '__';
+      placeholders.push(m);
+      return tok;
+    }
+  );
+
+  safe = safe.replace(/\b(buna)\s+(ziua|seara|dimineata)\b/gi, function(_, b, t) {
+    const fixedB = b[0] === b[0].toUpperCase() ? 'Bună' : 'bună';
+    const fixedT = t.toLowerCase() === 'dimineata' ? (t[0] === t[0].toUpperCase() ? 'Dimineața' : 'dimineața') : t;
+    return fixedB + ' ' + fixedT;
+  });
+
+  safe = safe.replace(/\b([A-Za-z]+)\b/g, function(word) {
+    const lower = word.toLowerCase();
+    const mapped = RO_DIACRITIC_MAP[lower];
+    if (!mapped) return word;
+    if (word === word.toUpperCase() && word.length > 1) return mapped.toUpperCase();
+    if (word[0] === word[0].toUpperCase()) return mapped[0].toUpperCase() + mapped.slice(1);
+    return mapped;
+  });
+
+  return safe.replace(/__RO_TOK_(\d+)__/g, function(_, idx) {
+    return placeholders[Number(idx)] || '';
+  });
+}
+
+function shouldAddGossip_(isGroup, cfg) {
+  if (!isGroup) return false;
+  const freq = Math.max(toNumber_(cfg.frecventa_barfa_grup_1la1, 3), 1);
+  const props = PropertiesService.getScriptProperties();
+  const count = toNumber_(props.getProperty('GROUP_MSG_COUNTER'), 0) + 1;
+  props.setProperty('GROUP_MSG_COUNTER', String(count));
+  return count % freq === 0;
+}
+
+function enforceReplyConstraints_(text, cfg, isGroup, lang) {
+  let clean = String(text || '').trim().replace(/\s+/g, ' ');
+  if (lang === 'ro') {
+    clean = ensureRomanianDiacritics_(clean);
+  }
+  const maxSentences = Math.max(toNumber_(cfg.max_sentences_per_reply, 2), 1);
+
+  // Protect URLs, decimals, and common abbreviations (e.g. Ap., Nr., Dr.) before sentence splitting
+  const placeholders = [];
+  let protectedText = clean.replace(/(https?:\/\/\S+|\b\d+\.\d+\b|\b(?:Ap|Nr|Dr|Str|Bl|Sc|Et|Ex|Etc)\.)/gi, function(m) {
+    const token = '__MISU_TOK_' + placeholders.length + '__';
+    placeholders.push(m);
+    return token;
+  });
+
+  const sentences = protectedText.match(/[^.!?]+(?:[.!?]+|$)/g);
+  if (sentences && sentences.length > maxSentences) {
+    protectedText = sentences.slice(0, maxSentences).map(function(s) { return s.trim(); }).join(' ').trim();
+  }
+
+  clean = protectedText.replace(/__MISU_TOK_(\d+)__/g, function(_, idx) {
+    return placeholders[Number(idx)] || '';
+  });
+
+  if (isGroup && toBool_(cfg.context_grup_scurt, true) && clean.length > 360) {
+    clean = clean.slice(0, 357) + '...';
+  }
+  return clean;
+}
+
+function isQuietHours_(now, rangeStr) {
+  const m = String(rangeStr || '22-08').match(/^(\d{1,2})\s*-\s*(\d{1,2})$/);
+  if (!m) return false;
+  const start = parseInt(m[1], 10);
+  const end = parseInt(m[2], 10);
+  const hour = now.getHours();
+  if (start > end) {
+    return hour >= start || hour < end;
+  }
+  return hour >= start && hour < end;
+}
+
+// ============================================================================
+// PAYLOAD ADAPTERS & LOW-LEVEL UTILITIES
+// ============================================================================
+
+function extractIncomingMessage_(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+
+  // 1) Generic webhook JSON format (recommended for bridges / tests)
+  if (raw.text !== undefined || raw.message !== undefined) {
+    const botNum = normalizeId_(getProp_('BOT_PHONE_NUMBER', ''));
+    const senderId = String(raw.senderId || raw.from || raw.phone || '');
+    return {
+      text: String(raw.text || raw.message || ''),
+      senderId: senderId,
+      senderName: String(raw.senderName || raw.pushName || raw.name || senderId || 'Vecin'),
+      chatId: String(raw.chatId || raw.groupId || senderId),
+      isGroup: Boolean(raw.isGroup || (raw.chatId && String(raw.chatId).indexOf('@g.us') !== -1)),
+      isReplyToBot: Boolean(raw.isReplyToBot),
+      fromMe: Boolean(raw.fromMe) || (botNum && normalizeId_(senderId) === botNum)
+    };
+  }
+
+  // 2) Meta WhatsApp Cloud API format
+  const entry = raw.entry && raw.entry[0];
+  const change = entry && entry.changes && entry.changes[0];
+  const value = change && change.value;
+  const msg = value && value.messages && value.messages[0];
+  if (msg) {
+    const contact = value.contacts && value.contacts[0];
+    return {
+      text: (msg.text && msg.text.body) || '',
+      senderId: String(msg.from || ''),
+      senderName: (contact && contact.profile && contact.profile.name) || String(msg.from || 'Vecin'),
+      chatId: String(msg.from || ''),
+      isGroup: false,
+      isReplyToBot: Boolean(msg.context && msg.context.id),
+      fromMe: false
+    };
+  }
+
+  return null;
+}
+
+function maybeSendReply_(incoming, text) {
+  if (!text || !incoming || !incoming.chatId) return false;
+  return sendExternalMessage_(incoming.chatId, text);
+}
+
+function sendExternalMessage_(chatId, text) {
+  const apiUrl = getProp_('WHATSAPP_API_URL', '');
+  if (!apiUrl) return false;
+  const token = getProp_('WHATSAPP_TOKEN', '');
+  const headers = token ? { Authorization: 'Bearer ' + token } : {};
+  try {
+    UrlFetchApp.fetch(apiUrl, {
+      method: 'post',
+      contentType: 'application/json',
+      headers: headers,
+      payload: JSON.stringify({ chatId: chatId, to: chatId, text: text }),
+      muteHttpExceptions: true
+    });
+    return true;
+  } catch (err) {
+    Logger.log('sendExternalMessage_ error: ' + err);
+    return false;
+  }
+}
+
+function normalizePaymentSource_(val) {
+  const s = stripDiacritics_(String(val || '').toLowerCase());
+  if (s.indexOf('buget') !== -1 || s.indexOf('pusculit') !== -1 || s.indexOf('fond') !== -1 || s.indexOf('bloc') !== -1 || s.indexOf('shared') !== -1) {
+    return 'Buget_Bloc';
+  }
+  if (s.indexOf('propri') !== -1 || s.indexOf('personal') !== -1 || s.indexOf('buzunar') !== -1 || s.indexOf('de la mine') !== -1 || s.indexOf('meu') !== -1 || s.indexOf('own') !== -1) {
+    return 'Bani_Proprii';
+  }
+  return 'Din_Casa';
+}
+
+function normalizeFoodType_(val) {
+  const s = stripDiacritics_(String(val || '').toLowerCase());
+  if (s.indexOf('bob') !== -1 || s.indexOf('boab') !== -1 || s.indexOf('kib') !== -1 || s.indexOf('uscat') !== -1) {
+    return 'Bobite_Kg';
+  }
+  if (s.indexOf('apa') !== -1 || s.indexOf('apica') !== -1 || s.indexOf('apita') !== -1 || s.indexOf('water') !== -1) {
+    return 'Apa';
+  }
+  if (s.indexOf('plic') !== -1 || s.indexOf('conserv') !== -1 || s.indexOf('pate') !== -1 || s.indexOf('pouch') !== -1 || s.indexOf('umed') !== -1) {
+    return 'Plicuri';
+  }
+  return val ? String(val).trim() : 'Plicuri';
+}
+
+function getSpreadsheet_() {
+  const active = SpreadsheetApp.getActiveSpreadsheet();
+  if (active) return active;
+  const id = getProp_('SHEET_ID', '');
+  if (id && id !== 'ID_FISIER_MISU') {
+    return SpreadsheetApp.openById(id);
+  }
+  throw new Error('No bound Spreadsheet found and SHEET_ID Script Property is not set.');
+}
+
+function getProp_(key, fallback) {
+  const v = PropertiesService.getScriptProperties().getProperty(key);
+  return v !== null && v !== undefined && v !== '' ? v : fallback;
+}
+
+function jsonResponse_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function toBool_(v, fallback) {
+  if (typeof v === 'boolean') return v;
+  if (v === undefined || v === null || v === '') return fallback;
+  const s = String(v).trim().toLowerCase();
+  if (s === 'true' || s === '1' || s === 'da' || s === 'yes') return true;
+  if (s === 'false' || s === '0' || s === 'nu' || s === 'no') return false;
+  return fallback;
+}
+
+function toNumber_(v, fallback) {
+  const n = Number(v);
+  return isNaN(n) ? fallback : n;
+}
+
+function parseDate_(v) {
+  if (v instanceof Date && !isNaN(v.getTime())) return v;
+  if (!v) return null;
+  const d = new Date(v);
+  return isNaN(d.getTime()) ? null : d;
+}
+
+function formatDate_(d) {
+  const dt = parseDate_(d);
+  if (!dt) return String(d || '');
+  return Utilities.formatDate(dt, Session.getScriptTimeZone() || 'Europe/Bucharest', 'yyyy-MM-dd');
+}
+
+// ============================================================================
+// CACHE & SHORT CONVERSATION MEMORY HELPERS
+// ============================================================================
+
+function getCacheValue_(key) {
+  try {
+    if (typeof CacheService === 'undefined') return null;
+    return CacheService.getScriptCache().get(key);
+  } catch (err) {
+    return null;
+  }
+}
+
+function putCacheValue_(key, val, ttlSeconds) {
+  try {
+    if (typeof CacheService === 'undefined') return;
+    CacheService.getScriptCache().put(key, String(val), ttlSeconds || 600);
+  } catch (err) {
+    // Cache is optional optimization; ignore quota errors silently
+  }
+}
+
+function getRecentChatHistory_(chatId, isGroup, cfg) {
+  if (!chatId) return [];
+  const raw = getCacheValue_('hist_' + normalizeId_(chatId));
+  if (!raw) return [];
+  try {
+    const turns = JSON.parse(raw);
+    if (!Array.isArray(turns)) return [];
+    const maxTurns = (isGroup && toBool_(cfg.context_grup_scurt, true)) ? 2 : 3;
+    const sliced = turns.slice(-maxTurns);
+    const out = [];
+    for (let i = 0; i < sliced.length; i++) {
+      if (sliced[i].u) out.push({ role: 'user', parts: [{ text: sliced[i].u }] });
+      if (sliced[i].b) out.push({ role: 'model', parts: [{ text: sliced[i].b }] });
+    }
+    return out;
+  } catch (err) {
+    return [];
+  }
+}
+
+function appendChatHistory_(chatId, userText, botReply, isGroup, cfg) {
+  if (!chatId || !userText || !botReply) return;
+  const key = 'hist_' + normalizeId_(chatId);
+  const maxTurns = (isGroup && toBool_(cfg.context_grup_scurt, true)) ? 2 : 3;
+  let turns = [];
+  const raw = getCacheValue_(key);
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) turns = parsed;
+    } catch (err) {
+      turns = [];
+    }
+  }
+  turns.push({
+    u: String(userText).slice(0, 180),
+    b: String(botReply).slice(0, 180)
+  });
+  putCacheValue_(key, JSON.stringify(turns.slice(-maxTurns)), 600);
+}
