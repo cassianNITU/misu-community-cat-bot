@@ -609,7 +609,8 @@ function callGemini_(apiKey, userText, incoming, cfg, snapshot, esteAutorizat, l
     encodeURIComponent(model) + ':generateContent';
 
   const systemPrompt = buildCompactSystemPrompt_(cfg, snapshot, incoming, esteAutorizat, lang);
-  const maxTokens = Math.max(toNumber_(cfg.max_tokeni_raspuns, 160), 64);
+  // Reserve headroom for JSON wrapper tokens alongside max_tokeni_raspuns
+  const maxTokens = Math.max(toNumber_(cfg.max_tokeni_raspuns, 160) + 140, 260);
 
   const contents = [];
   if (Array.isArray(recentHistory) && recentHistory.length > 0) {
@@ -679,7 +680,21 @@ function callGemini_(apiKey, userText, incoming, cfg, snapshot, esteAutorizat, l
   try {
     return JSON.parse(candidateText);
   } catch (parseErr) {
-    return { intent: 'CHAT', actiune_confirmata: false, reply: String(candidateText) };
+    // Recover intent and reply safely if JSON was truncated; never leak raw JSON to users
+    const rawStr = String(candidateText);
+    const intentMatch = rawStr.match(/"intent"\s*:\s*"([^"]+)"/);
+    const replyMatch = rawStr.match(/"reply"\s*:\s*"((?:[^"\\]|\\.)*)/);
+    let recoveredReply = '';
+    if (replyMatch && replyMatch[1]) {
+      recoveredReply = replyMatch[1].replace(/\\"/g, '"').replace(/\\n/g, ' ').trim();
+    } else if (rawStr.trim().charAt(0) !== '{') {
+      recoveredReply = rawStr;
+    }
+    return {
+      intent: intentMatch ? intentMatch[1] : 'STATUS',
+      actiune_confirmata: false,
+      reply: recoveredReply
+    };
   }
 }
 
@@ -696,16 +711,11 @@ function buildCompactSystemPrompt_(cfg, snapshot, incoming, esteAutorizat, lang)
       : 'Reply ONLY in natural Romanian WITH proper Romanian diacritics (ă, â, î, ș, ț) in every word, max ' + toNumber_(cfg.max_sentences_per_reply, 2) + ' sentences, even if the user wrote without diacritics.',
     'Understand colloquial Romanian, diminutives, slang, and typos with or without diacritics: mancare/hrana/papa/papica, bobite/bobitze/boabe, conserva/pateu/plic, sominic/somnic/doarme, vet/vetrinar/veterinar/doctor.',
     styleNote,
-    'Return ONLY valid JSON with keys:',
-    '{"intent":"HRANIRE|CUMPARATURA|DONATIE|CONFIRMARE_DONATIE|VIZITA_VET|TRATAMENT_VET|STATUS|CHAT",',
-    '"actiune_confirmata":boolean,',
-    '"tip_hrana":"Plicuri|Bobite_Kg|Apa|Altceva",',
-    '"cantitate":number,',
-    '"sursa_plata":"Din_Casa|Bani_Proprii|Buget_Bloc",',
-    '"suma_ron":number,"nume_donator":string,',
-    '"motiv_vet":string,"data_vet":string,"clinica_vet":string,"status_vet":"Programata|Efectuata",',
-    '"nume_tratament":string,',
-    '"reply":string}',
+    'Return ONLY compact single-line valid JSON (omit null/empty/unused fields) with keys:',
+    '{"reply":string,"intent":"HRANIRE|CUMPARATURA|DONATIE|CONFIRMARE_DONATIE|VIZITA_VET|TRATAMENT_VET|STATUS|CHAT",',
+    '"actiune_confirmata":boolean,"tip_hrana":"Plicuri|Bobite_Kg|Apa|Altceva","cantitate":number,',
+    '"sursa_plata":"Din_Casa|Bani_Proprii|Buget_Bloc","suma_ron":number,"nume_donator":string,',
+    '"motiv_vet":string,"data_vet":string,"clinica_vet":string,"status_vet":"Programata|Efectuata","nume_tratament":string}',
     'Rules:',
     '1) HRANIRE: set actiune_confirmata=true ONLY if user explicitly confirms Mișu was ALREADY fed (never for questions/guesses like "did he eat?").',
     '2) 3 payment sources: Din_Casa (from building stock), Bani_Proprii (neighbor paid personally), Buget_Bloc (from shared piggy bank).',
@@ -716,7 +726,7 @@ function buildCompactSystemPrompt_(cfg, snapshot, incoming, esteAutorizat, lang)
 }
 
 function executeActionAndBuildReply_(ss, cfg, incoming, ai, esteAutorizat, lang) {
-  const intent = String(ai.intent || 'CHAT').toUpperCase();
+  const intent = stripDiacritics_(String(ai.intent || 'CHAT')).toUpperCase();
   const lock = LockService.getScriptLock();
   lock.waitLock(5000);
   try {
