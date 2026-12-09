@@ -2,6 +2,10 @@
 
 [Ghid în română](GHID_VECINI.md)
 
+<p align="center">
+  <img src="assets/misu.jpg" alt="Mișu — our community cat" width="440" />
+</p>
+
 **Mișu** is our building's community cat assistant. It helps us coordinate meals, food stock, the shared piggy bank, and vet visits — with **100% transparency** via a public read-only (*Viewer*) Google Sheet.
 
 ---

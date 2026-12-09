@@ -2,6 +2,10 @@
 
 [English version](README.en.md) • [**📖 Ghid rapid pentru vecini (pentru grupul WhatsApp)**](GHID_VECINI.md)
 
+<p align="center">
+  <img src="assets/misu.jpg" alt="Mișu — pisoiul comunitar" width="480" />
+</p>
+
 **misu** este un bot open-source (licență MIT) creat pentru îngrijirea colectivă a pisoiului comunitar al unui bloc sau cartier, construit pentru **costuri minime** (Google Apps Script + Google Sheets + Gemini Flash / mod opțional **Zero-AI** cu Google Form) și **transparență completă** pentru toți vecinii printr-un Google Sheet public (**Viewer**).
 
 ---

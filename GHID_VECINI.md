@@ -2,6 +2,10 @@
 
 [English Neighbor Guide](NEIGHBOR_GUIDE.md)
 
+<p align="center">
+  <img src="assets/misu.jpg" alt="Mișu — pisoiul nostru comunitar" width="440" />
+</p>
+
 **Mișu** este asistentul pisoiului nostru comunitar. Ne ajută să ținem evidența meselor, stocului de hrană, pușculiței comune și vizitelor la veterinar — totul **100% transparent** într-un Google Sheet public (*Doar citire*).
 
 ---

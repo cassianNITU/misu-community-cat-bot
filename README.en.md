@@ -2,6 +2,10 @@
 
 [Versiunea în română](README.md) • [**📖 Neighbor Guide (for WhatsApp Group)**](NEIGHBOR_GUIDE.md)
 
+<p align="center">
+  <img src="assets/misu.jpg" alt="Mișu — our community cat" width="480" />
+</p>
+
 **misu** is an open-source (MIT-licensed) bilingual community cat assistant designed for apartment buildings and neighborhoods, built for **minimal cost** (Google Apps Script + Google Sheets + Gemini Flash / optional **Zero-AI** Google Form mode) and **full transparency** for all neighbors via a public read-only (**Viewer**) Google Sheet.
 
 ---
