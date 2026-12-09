@@ -562,7 +562,7 @@ function setupSheets() {
     },
     {
       name: SHEET_TABS.HRANIRE,
-      headers: ['Timestamp', 'User_ID', 'Nume_Vecin', 'Tip_Hrana', 'Cantitate', 'Sursa_Plata', 'Confirmat', 'Sursa_Canal', 'Observatii']
+      headers: ['Timestamp', 'User_ID', 'Nume_Vecin', 'Tip_Hrana', 'Cantitate', 'Sursa_Hrana', 'Confirmat', 'Sursa_Canal', 'Observatii']
     },
     {
       name: SHEET_TABS.STOC,

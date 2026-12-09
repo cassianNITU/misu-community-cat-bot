@@ -309,6 +309,7 @@ runTest('1. setupSheets initializes 8 tabs idempotently', () => {
     assert(env.ss.getSheetByName(t) !== null, 'Missing tab ' + t);
   }
   assert(env.ss.getSheetByName('Stoc_Hrana').getLastRow() === 3, 'Stoc_Hrana should have header + 2 rows');
+  assert(env.ss.getSheetByName('Jurnal_Hranire').getRange(1, 6, 1, 1).getValues()[0][0] === 'Sursa_Hrana', 'Jurnal_Hranire col 6 header must be Sursa_Hrana');
   assert(env.ss.getSheetByName('Config').getLastRow() === 35, 'Config should have header + 34 keys, got ' + env.ss.getSheetByName('Config').getLastRow());
 });
 

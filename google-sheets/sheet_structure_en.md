@@ -56,7 +56,7 @@ You can auto-create every tab with headers and default rows by running `setupShe
 | `Nume_Vecin` | Text | Display name |
 | `Tip_Hrana` | Text | `Plicuri`, `Bobite_Kg`, `Pateu`, `Conserva`, `Apa`, `Altceva` |
 | `Cantitate` | Number | Reported quantity |
-| `Sursa_Plata` | Text | `Din_Casa`, `Bani_Proprii`, `Buget_Bloc` |
+| `Sursa_Hrana` | Text | `Bani_Proprii` (brought from home, default), `Din_Casa` (shared stock), `Buget_Bloc` (Mișu's piggy bank) |
 | `Confirmat` | Boolean (`TRUE`/`FALSE`) | `TRUE` only for confirmed feedings |
 | `Sursa_Canal` | Text | `Group`, `Private`, `GoogleForm` |
 | `Observatii` | Text | Short notes |

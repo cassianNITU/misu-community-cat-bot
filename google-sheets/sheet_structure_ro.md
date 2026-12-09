@@ -56,7 +56,7 @@ Poți crea toate tab-urile automat rulând funcția `setupSheets()` din `Code.gs
 | `Nume_Vecin` | Text | Numele afișat |
 | `Tip_Hrana` | Text | `Plicuri`, `Bobite_Kg`, `Pateu`, `Conserva`, `Apa`, `Altceva` |
 | `Cantitate` | Număr | Cantitatea raportată |
-| `Sursa_Plata` | Text | `Din_Casa`, `Bani_Proprii`, `Buget_Bloc` |
+| `Sursa_Hrana` | Text | `Bani_Proprii` (adus de acasă, implicit), `Din_Casa` (stoc comun), `Buget_Bloc` (pușculița lui Mișu) |
 | `Confirmat` | Boolean (`TRUE`/`FALSE`) | `TRUE` doar pentru acțiune confirmată |
 | `Sursa_Canal` | Text | `Group`, `Private`, `GoogleForm` |
 | `Observatii` | Text | Detalii scurte |
