@@ -622,7 +622,7 @@ runTest('12. Edge cases: malformed JSON, Meta WhatsApp Cloud API payload, doGet 
       changes: [{
         value: {
           contacts: [{ profile: { name: 'Ioana' } }],
-          messages: [{ from: '40766666666', text: { body: 'I-am dat bobițe lui Mișu' } }]
+          messages: [{ from: '40766666666', text: { body: 'I-am dat bobițe din stoc lui Mișu' } }]
         }
       }]
     }]
@@ -642,7 +642,8 @@ runTest('13. Romanian slang/typos & forced RO diacritics', () => {
     assert(env.ctx.hasRelevantKeywords_('Salutare vecini, text lung fara legatura aparenta ' + 'x'.repeat(250) + ' ' + term) === true, 'Keyword must pass: ' + term);
   }
 
-  assert(env.ctx.normalizeFoodType_('conserva') === 'Plicuri', 'conserva -> Plicuri');
+  assert(env.ctx.normalizeFoodType_('conserva') === 'Conserva', 'conserva -> Conserva');
+  assert(env.ctx.normalizeFoodType_('pateu') === 'Pateu', 'pateu -> Pateu');
   assert(env.ctx.normalizeFoodType_('bobitze') === 'Bobite_Kg', 'bobitze -> Bobite_Kg');
   assert(env.ctx.normalizeFoodType_('apică') === 'Apa', 'apică -> Apa');
 
@@ -1065,8 +1066,44 @@ runTest('22. Revolut notification auto-sync: WEBHOOK_SECRET guard, cat filter, c
   assert(env.ctx.hasRelevantKeywords_('Vreau detalii despre piggy bank-ul lui Mișu pentru hrană'), 'piggy bank keyword must be recognized');
 });
 
+runTest('23. Pateu/Conserva separation & default brought-from-home (Bani_Proprii) when stock not mentioned', () => {
+  const env = createGasEnv();
+  env.ctx.setupSheets();
+
+  // 1) Even if Gemini guesses Din_Casa, "pateu" without stock mention -> Pateu + Bani_Proprii (stock untouched!)
+  env.setGeminiResponder(() => ({
+    intent: 'HRANIRE', actiune_confirmata: true, tip_hrana: 'pateu', cantitate: 1, sursa_plata: 'Din_Casa', reply: 'Mulțumesc, Oana!'
+  }));
+  const oanaRes = env.post({ text: 'Mișu, l-am hrănit cu pateu', senderId: '0788111222', senderName: 'Oana', isGroup: true });
+  assert(oanaRes.ok === true, 'Oana pateu feeding must succeed');
+  const feedRows = env.ss.getSheetByName('Jurnal_Hranire').getDataRange().getValues();
+  assert(feedRows[1][3] === 'Pateu', 'Tip_Hrana must be Pateu, got ' + feedRows[1][3]);
+  assert(feedRows[1][5] === 'Bani_Proprii', 'Without stock mention, Sursa_Plata must default to Bani_Proprii, got ' + feedRows[1][5]);
+  assert(env.ctx.getStockMap_(env.ss).Plicuri === 10 && env.ctx.getStockMap_(env.ss).Bobite_Kg === 2, 'Stock must remain 100% untouched');
+
+  // 2) "de acasă" with Plicuri -> Bani_Proprii (stock untouched!)
+  env.advanceMinutes(20);
+  env.setGeminiResponder(() => ({
+    intent: 'HRANIRE', actiune_confirmata: true, tip_hrana: 'Plicuri', cantitate: 1, sursa_plata: 'Din_Casa', reply: 'Notat!'
+  }));
+  env.post({ text: 'Mișu, i-am dat un plic de acasă', senderId: '0788111223', senderName: 'Elena', isGroup: true });
+  const row2 = env.ss.getSheetByName('Jurnal_Hranire').getDataRange().getValues()[2];
+  assert(row2[3] === 'Plicuri' && row2[5] === 'Bani_Proprii', 'de acasă must stay Bani_Proprii, got ' + row2[5]);
+  assert(env.ctx.getStockMap_(env.ss).Plicuri === 10, 'Plicuri stock must still be 10');
+
+  // 3) Explicit "din stoc" with Plicuri -> Din_Casa (stock decremented 10 -> 9!)
+  env.advanceMinutes(20);
+  env.setGeminiResponder(() => ({
+    intent: 'HRANIRE', actiune_confirmata: true, tip_hrana: 'Plicuri', cantitate: 1, reply: 'Notat din stoc!'
+  }));
+  env.post({ text: 'Mișu, i-am dat un plic din stoc', senderId: '0788111224', senderName: 'Vlad', isGroup: true });
+  const row3 = env.ss.getSheetByName('Jurnal_Hranire').getDataRange().getValues()[3];
+  assert(row3[3] === 'Plicuri' && row3[5] === 'Din_Casa', 'Explicit din stoc must become Din_Casa even if AI omitted sursa_plata');
+  assert(env.ctx.getStockMap_(env.ss).Plicuri === 9, 'Explicit din stoc must decrement Plicuri 10 -> 9');
+});
+
 if (failures.length > 0) {
   console.error('\nTOTAL FAILURES:', failures.length);
   process.exit(1);
 }
-console.log('\nALL 22 STRESS TEST SUITES PASSED!');
+console.log('\nALL 23 STRESS TEST SUITES PASSED!');

@@ -54,7 +54,7 @@ You can auto-create every tab with headers and default rows by running `setupShe
 | `Timestamp` | Date/Time | Entry timestamp |
 | `User_ID` | Text | Pseudonymized neighbor ID (`usr_xxxxxxxx`) |
 | `Nume_Vecin` | Text | Display name |
-| `Tip_Hrana` | Text | `Plicuri`, `Bobite_Kg`, `Apa`, `Altceva` |
+| `Tip_Hrana` | Text | `Plicuri`, `Bobite_Kg`, `Pateu`, `Conserva`, `Apa`, `Altceva` |
 | `Cantitate` | Number | Reported quantity |
 | `Sursa_Plata` | Text | `Din_Casa`, `Bani_Proprii`, `Buget_Bloc` |
 | `Confirmat` | Boolean (`TRUE`/`FALSE`) | `TRUE` only for confirmed feedings |

@@ -26,13 +26,12 @@ Pe grupul blocului, Mișu **nu intervine** în discuțiile obișnuite dintre vec
 
 ### 🍗 Hrănire (și prevenirea dublărilor)
 Mișu înregistrează o masă **doar când confirmi clar că i-ai dat deja** (nu când doar întrebi).
+- **Adus de tine / de acasă (`Bani_Proprii` — implicit):**
+  - *„Mișu, i-am dat pateu.”* / *„Mișu, i-am dat un plic de acasă.”*
+  > Dacă nu menționezi nimic de stocul comun, botul îl trece automat ca adus de acasă (`Bani_Proprii`) — **nu** scade din stoc și nici din pușculiță.
 - **Din stocul comun al lui Mișu (`Din_Casa`):**
-  - *„Mișu, i-am dat un plic din casă.”*
-  - *„Mișu, i-am pus bobițe din stoc.”* *(sau conservă / papă / apă)*
-  > Scade automat din tab-ul `Stoc_Hrana`.
-- **Cumpărat/adus de tine (`Bani_Proprii`):**
-  - *„Mișu, i-am dat un plic din banii mei.”*
-  > Notează masa în jurnal **fără** să atingă stocul comun sau pușculița.
+  - *„Mișu, i-am dat un plic din stoc.”* / *„Mișu, i-am pus bobițe din cutia de pe scară.”*
+  > Când menționezi explicit stocul comun (`din stoc`, `de pe scară`, `din cutia comună`), scade automat din tab-ul `Stoc_Hrana` (pentru `Plicuri` și `Bobite_Kg`; `Pateu` și `Conserva` se notează distinct fără să atingă stocul de plicuri).
 - **Întrebări (nu loghează o masă nouă):**
   - *„Mișu, a mâncat azi?”* / *„Când a primit ultima dată papă?”*
 - **Protecție anti-duplicat (15 minute):**

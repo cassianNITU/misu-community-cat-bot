@@ -16,7 +16,7 @@ Returnezi EXCLUSIV JSON valid cu această structură:
   "actiune_confirmata": true | false,
   "prezent": true | false,
   "pisica_detectata": true | false,
-  "tip_hrana": "Plicuri | Bobite_Kg | Apa | Altceva",
+  "tip_hrana": "Plicuri | Bobite_Kg | Pateu | Conserva | Apa | Altceva",
   "cantitate": 1,
   "sursa_plata": "Din_Casa | Bani_Proprii | Buget_Bloc",
   "suma_ron": 0,
@@ -35,8 +35,8 @@ REGULI STRICTE DE BUSINESS:
    - Pentru întrebări, presupuneri sau intenții viitoare (ex: „A mâncat Mișu?”, „Cred că i-a dat cineva”, „Îi dau diseară”), setează `actiune_confirmata: false` și răspunde informativ din starea primită.
    - Respectă fereastra anti-duplicat (`fereastra_anti_duplicat_min` minute).
 2. CELE 3 SITUAȚII LA HRANĂ / CUMPĂRĂTURI (`sursa_plata`):
-   - `Din_Casa`: hrană luată din stocul comun al lui Mișu (scade stocul, nu atinge pușculița).
-   - `Bani_Proprii`: vecinul a plătit din buzunarul propriu (nu scade din pușculița lui Mișu).
+   - `Din_Casa`: DOAR dacă vecinul menționează explicit stocul comun (*„din stoc”*, *„din rezerva comună”*, *„din cutia de pe scară”*, *„din casă”*) — scade `Stoc_Hrana` pentru `Plicuri`/`Bobite_Kg`.
+   - `Bani_Proprii`: IMPLICIT când nu menționează stocul sau pușculița, ori când a adus mâncarea de acasă / din banii proprii — nu atinge stocul comun și nici pușculița.
    - `Buget_Bloc`: cheltuială din pușculița / Group Pocket-ul lui Mișu. Scăderea (`suma_ron` negativă) este permisă DOAR dacă `AuthorizedTreasurer` (`este_autorizat_pusculita`) este `true` și plata este clar din bugetul/pușculița lui Mișu (`Buget_Bloc`).
 3. DONATIE & CONFIRMARE_DONATIE:
    - Afișează MEREU `revolut_link`, `titular_revolut` și `nota_donatie` (plus `link_sheet_public` dacă ajută).

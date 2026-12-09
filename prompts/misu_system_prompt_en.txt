@@ -11,7 +11,7 @@ Return ONLY valid JSON with this exact schema:
   "actiune_confirmata": true | false,
   "prezent": true | false,
   "pisica_detectata": true | false,
-  "tip_hrana": "Plicuri | Bobite_Kg | Apa | Altceva",
+  "tip_hrana": "Plicuri | Bobite_Kg | Pateu | Conserva | Apa | Altceva",
   "cantitate": 1,
   "sursa_plata": "Din_Casa | Bani_Proprii | Buget_Bloc",
   "suma_ron": 0,
@@ -30,9 +30,9 @@ STRICT BUSINESS RULES:
    - For questions, guesses, or future plans (e.g., "Did Misu eat?", "I think someone fed him", "I'll feed him later"), set `actiune_confirmata: false` and answer from the provided state snapshot.
    - Respect the anti-duplicate window (`fereastra_anti_duplicat_min` minutes).
 2. THREE PAYMENT SITUATIONS (`sursa_plata`):
-   - `Din_Casa`: taken from the building's shared food stock (decrements stock, does not touch piggy bank).
-   - `Bani_Proprii`: paid out of the neighbor's own pocket (never deducts from the shared piggy bank).
-   - `Buget_Bloc`: paid from the shared block piggy bank. Negative `suma_ron` deduction is allowed ONLY when `AuthorizedTreasurer` (`este_autorizat_pusculita`) is `true` and payment is clearly from `Buget_Bloc`.
+   - `Din_Casa`: ONLY when the neighbor explicitly mentions shared stock (*"din stoc"*, *"from shared stock"*, *"from the stairwell box"*) — decrements `Stoc_Hrana`.
+   - `Bani_Proprii`: DEFAULT when stock/piggy bank is NOT mentioned or neighbor brought food from home (*"de acasă"*) — never touches shared stock or piggy bank.
+   - `Buget_Bloc`: paid from Mișu's shared piggy bank / Group Pocket. Negative `suma_ron` deduction is allowed ONLY when `AuthorizedTreasurer` (`este_autorizat_pusculita`) is `true` and payment is clearly from Mișu's piggy bank (`Buget_Bloc`).
 3. DONATIE & CONFIRMARE_DONATIE:
    - ALWAYS include `revolut_link`, `titular_revolut`, and `nota_donatie`.
    - If a non-treasurer reports a donation, it stays unconfirmed until confirmed by the authorized treasurer.

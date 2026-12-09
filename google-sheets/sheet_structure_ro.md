@@ -54,7 +54,7 @@ Poți crea toate tab-urile automat rulând funcția `setupSheets()` din `Code.gs
 | `Timestamp` | Dată/Oră | Momentul înregistrării |
 | `User_ID` | Text | Identificator pseudonimizat al vecinului (`usr_xxxxxxxx`) |
 | `Nume_Vecin` | Text | Numele afișat |
-| `Tip_Hrana` | Text | `Plicuri`, `Bobite_Kg`, `Apa`, `Altceva` |
+| `Tip_Hrana` | Text | `Plicuri`, `Bobite_Kg`, `Pateu`, `Conserva`, `Apa`, `Altceva` |
 | `Cantitate` | Număr | Cantitatea raportată |
 | `Sursa_Plata` | Text | `Din_Casa`, `Bani_Proprii`, `Buget_Bloc` |
 | `Confirmat` | Boolean (`TRUE`/`FALSE`) | `TRUE` doar pentru acțiune confirmată |

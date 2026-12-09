@@ -816,12 +816,12 @@ function buildCompactSystemPrompt_(cfg, snapshot, incoming, esteAutorizat, lang,
     styleNote,
     'Return ONLY compact single-line valid JSON (omit null/empty/unused fields) with keys:',
     '{"reply":string,"intent":"HRANIRE|CUMPARATURA|DONATIE|CONFIRMARE_DONATIE|VIZITA_VET|TRATAMENT_VET|STATUS_PREZENTA|CERERE_POCKET|GHID|AJUTOR|STATUS|CHAT|IGNORE",',
-    '"actiune_confirmata":boolean,"prezent":boolean,"pisica_detectata":boolean,"tip_hrana":"Plicuri|Bobite_Kg|Apa|Altceva","cantitate":number,',
+    '"actiune_confirmata":boolean,"prezent":boolean,"pisica_detectata":boolean,"tip_hrana":"Plicuri|Bobite_Kg|Pateu|Conserva|Apa|Altceva","cantitate":number,',
     '"sursa_plata":"Din_Casa|Bani_Proprii|Buget_Bloc","suma_ron":number,"nume_donator":string,',
     '"motiv_vet":string,"data_vet":string,"clinica_vet":string,"status_vet":"Programata|Efectuata","nume_tratament":string}',
     'Rules:',
     '1) HRANIRE: set actiune_confirmata=true ONLY if user explicitly confirms Mișu was ALREADY fed (never for questions/guesses like "did he eat?").',
-    '2) 3 payment sources: Din_Casa (from Mișu\'s shared food stock), Bani_Proprii (neighbor paid personally), Buget_Bloc (from Mișu\'s piggy bank / Group Pocket / pușculița lui Mișu).',
+    '2) 3 payment sources: Din_Casa (ONLY if user explicitly mentions shared stock: din stoc, din rezerva, cutia de pe scară, din casă), Bani_Proprii (DEFAULT if stock or piggy bank is NOT mentioned, or brought from home / de acasă / din banii mei), Buget_Bloc (from Mișu\'s piggy bank / Group Pocket / pușculița lui Mișu).',
     '3) Only AuthorizedTreasurer=' + esteAutorizat + ' can deduct negative suma_ron from Buget_Bloc or use CONFIRMARE_DONATIE.',
     '4) For DONATIE always mention Revolut: ' + cfg.revolut_link + ' (' + cfg.titular_revolut + '). Note: ' + cfg.nota_donatie,
     '5) STATUS_PREZENTA: set actiune_confirmata=true when neighbor reports Mișu is away/wandering (plecat, la plimbare, nu e la scară, nu l-am văzut, a ieșit, e hoinar, prin cartier -> prezent=false) or back (s-a întors, a apărut, e la ușă, pe preș, a venit -> prezent=true). For questions ("unde e?", "e plecat?"), set actiune_confirmata=false.',
@@ -848,12 +848,19 @@ function executeActionAndBuildReply_(ss, cfg, incoming, ai, esteAutorizat, lang)
           : (lang === 'en' ? 'No confirmed feeding logged yet today.' : 'Nu am nicio hrănire confirmată încă azi.');
       }
 
+      let paymentSource = ai.sursa_plata
+        ? normalizePaymentSource_(ai.sursa_plata)
+        : (hasExplicitSharedStockMention_(incoming.text) ? 'Din_Casa' : 'Bani_Proprii');
+      if (paymentSource === 'Din_Casa' && !hasExplicitSharedStockMention_(incoming.text)) {
+        paymentSource = 'Bani_Proprii';
+      }
+
       const feedRes = handleConfirmedFeeding_(ss, cfg, {
         senderId: incoming.senderId,
         senderName: incoming.senderName,
         foodType: normalizeFoodType_(ai.tip_hrana),
         quantity: toNumber_(ai.cantitate, 1) || 1,
-        paymentSource: normalizePaymentSource_(ai.sursa_plata),
+        paymentSource: paymentSource,
         channel: incoming.isGroup ? 'Group' : 'Private',
         notes: incoming.text.slice(0, 120)
       });
@@ -2377,15 +2384,26 @@ function sendExternalMessage_(chatId, text) {
   }
 }
 
+function hasExplicitSharedStockMention_(text) {
+  const s = stripDiacritics_(String(text || '').toLowerCase());
+  if (/\b(de\s+acasa|din\s+casa\s+mea|de\s+la\s+mine|banii\s+mei|bani\s+proprii|brought\s+from\s+home)\b/.test(s)) {
+    return false;
+  }
+  return /\b(stoc|stocul|rezerva|rezervei|cutia|cutie|dulap|din\s+casa(?:\s+scarii)?|la\s+scara|de\s+pe\s+scara|shared\s+stock|from\s+stock|from\s+house)\b/.test(s);
+}
+
 function normalizePaymentSource_(val) {
   const s = stripDiacritics_(String(val || '').toLowerCase());
   if (s.indexOf('buget') !== -1 || s.indexOf('pusculit') !== -1 || s.indexOf('piggy') !== -1 || s.indexOf('pocket') !== -1 || s.indexOf('fond') !== -1 || s.indexOf('comun') !== -1 || s.indexOf('misu') !== -1 || s.indexOf('bloc') !== -1 || s.indexOf('shared') !== -1) {
     return 'Buget_Bloc';
   }
-  if (s.indexOf('propri') !== -1 || s.indexOf('personal') !== -1 || s.indexOf('buzunar') !== -1 || s.indexOf('de la mine') !== -1 || s.indexOf('meu') !== -1 || s.indexOf('own') !== -1) {
+  if (s.indexOf('propri') !== -1 || s.indexOf('personal') !== -1 || s.indexOf('buzunar') !== -1 || s.indexOf('de la mine') !== -1 || s.indexOf('de acasa') !== -1 || s.indexOf('acasa') !== -1 || s.indexOf('meu') !== -1 || s.indexOf('own') !== -1 || s.indexOf('home') !== -1) {
     return 'Bani_Proprii';
   }
-  return 'Din_Casa';
+  if (s.indexOf('casa') !== -1 || s.indexOf('stoc') !== -1 || s.indexOf('rezerv') !== -1 || s.indexOf('cuti') !== -1 || s.indexOf('dulap') !== -1 || s.indexOf('scara') !== -1 || s.indexOf('stock') !== -1) {
+    return 'Din_Casa';
+  }
+  return 'Bani_Proprii';
 }
 
 function normalizeFoodType_(val) {
@@ -2396,10 +2414,16 @@ function normalizeFoodType_(val) {
   if (s.indexOf('apa') !== -1 || s.indexOf('apica') !== -1 || s.indexOf('apita') !== -1 || s.indexOf('water') !== -1) {
     return 'Apa';
   }
-  if (s.indexOf('plic') !== -1 || s.indexOf('conserv') !== -1 || s.indexOf('pate') !== -1 || s.indexOf('pouch') !== -1 || s.indexOf('umed') !== -1) {
+  if (s.indexOf('pate') !== -1) {
+    return 'Pateu';
+  }
+  if (s.indexOf('conserv') !== -1 || s.indexOf('tinned') !== -1 || /\bcan\b/.test(s)) {
+    return 'Conserva';
+  }
+  if (s.indexOf('plic') !== -1 || s.indexOf('pouch') !== -1 || s.indexOf('umed') !== -1) {
     return 'Plicuri';
   }
-  return val ? String(val).trim() : 'Plicuri';
+  return val ? String(val).trim() : 'Altceva';
 }
 
 function getSpreadsheet_() {
