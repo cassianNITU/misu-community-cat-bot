@@ -99,6 +99,7 @@ function createGasEnv(options = {}) {
       this.viewers = [];
     }
     getId() { return this.id; }
+    getOwner() { return { getEmail: () => 'trezorier@example.com' }; }
     getUrl() { return 'https://docs.google.com/spreadsheets/d/' + this.id + '/edit'; }
     getSheetByName(name) { return this.sheets[name] || null; }
     insertSheet(name) {

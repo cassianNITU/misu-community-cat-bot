@@ -2259,6 +2259,16 @@ function getAdminNotificationEmail_() {
   const custom = getProp_('ADMIN_EMAIL', '');
   if (custom) return String(custom).trim();
   try {
+    const ss = getSpreadsheet_();
+    if (ss && typeof ss.getOwner === 'function') {
+      const owner = ss.getOwner();
+      const email = owner && typeof owner.getEmail === 'function' ? String(owner.getEmail() || '').trim() : '';
+      if (email) return email;
+    }
+  } catch (err) {
+    Logger.log('getAdminNotificationEmail_ spreadsheet owner fallback: ' + err);
+  }
+  try {
     if (Session && typeof Session.getEffectiveUser === 'function') {
       const user = Session.getEffectiveUser();
       if (user && typeof user.getEmail === 'function') {
@@ -2266,7 +2276,7 @@ function getAdminNotificationEmail_() {
       }
     }
   } catch (err) {
-    Logger.log('getAdminNotificationEmail_ error: ' + err);
+    Logger.log('ADMIN_EMAIL Script Property recommended (Session user email permission not granted).');
   }
   return '';
 }
