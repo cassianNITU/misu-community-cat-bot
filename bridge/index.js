@@ -27,6 +27,11 @@ const WEBHOOK_URL = (process.env.WEBHOOK_URL || '').trim();
 const BRIDGE_PORT = Number(process.env.BRIDGE_PORT || 3001);
 const BRIDGE_TOKEN = (process.env.BRIDGE_TOKEN || '').trim();
 const AUTH_DIR = path.resolve(__dirname, process.env.AUTH_DIR || './auth_info');
+const ALLOWED_GROUP_JIDS = (process.env.ALLOWED_GROUP_JIDS || '')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
+const ALLOW_PRIVATE_CHATS = String(process.env.ALLOW_PRIVATE_CHATS || 'true').toLowerCase() !== 'false';
 
 if (!WEBHOOK_URL) {
   console.error('ERROR: WEBHOOK_URL is not set. Copy .env.example to .env and configure WEBHOOK_URL.');
@@ -164,6 +169,12 @@ async function startWhatsApp() {
         if (!text) continue;
 
         const isGroup = chatId.endsWith('@g.us');
+        if (isGroup && ALLOWED_GROUP_JIDS.length > 0 && !ALLOWED_GROUP_JIDS.includes(chatId)) {
+          continue;
+        }
+        if (!isGroup && !ALLOW_PRIVATE_CHATS) {
+          continue;
+        }
         const rawSender = isGroup
           ? (msg.key.participantAlt || msg.key.participant || '')
           : (msg.key.remoteJidAlt || chatId);

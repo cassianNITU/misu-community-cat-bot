@@ -23,7 +23,10 @@ WEBHOOK_URL=https://script.google.com/macros/s/ID_DEPLOYMENT/exec?secret=SECRETU
 BRIDGE_PORT=3001
 BRIDGE_TOKEN=un_token_aleatoriu_pentru_send
 AUTH_DIR=./auth_info
+ALLOWED_GROUP_JIDS=120363...@g.us
+ALLOW_PRIVATE_CHATS=true
 ```
+*(Sfat: dacă testezi pe un număr personal care este și în alte grupuri, setează obligatoriu `ALLOWED_GROUP_JIDS` cu JID-ul grupului pisoiului și `ALLOW_PRIVATE_CHATS=false` ca să nu răspundă în chat-urile tale personale.)*
 
 ---
 
