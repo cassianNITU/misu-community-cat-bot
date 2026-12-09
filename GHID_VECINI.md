@@ -26,7 +26,7 @@ Pe grupul blocului, Mișu **nu intervine** în discuțiile obișnuite dintre vec
 
 ### 🍗 Hrănire (și prevenirea dublărilor)
 Mișu înregistrează o masă **doar când confirmi clar că i-ai dat deja** (nu când doar întrebi).
-- **Din stocul comun al blocului (`Din_Casa`):**
+- **Din stocul comun al lui Mișu (`Din_Casa`):**
   - *„Mișu, i-am dat un plic din casă.”*
   - *„Mișu, i-am pus bobițe din stoc.”* *(sau conservă / papă / apă)*
   > Scade automat din tab-ul `Stoc_Hrana`.
@@ -52,7 +52,7 @@ Mișu înregistrează o masă **doar când confirmi clar că i-ai dat deja** (nu
 - **Ai donat sau ai cumpărat ceva:**
   - *„Mișu, am trimis 50 lei pe Revolut.”* *(donațiile raportate stau în așteptare până le confirmă trezorierul, pentru acuratețe)*
   - *„Mișu, am cumpărat 2 kg de bobițe din banii mei.”*
-  - *(Doar trezorierul autorizat al pușculiței poate scădea cheltuieli din `Buget_Bloc`.)*
+  - *(Doar trezorierul autorizat poate scădea cheltuieli din pușculița / Group Pocket-ul lui Mișu — ex. „Mișu, am luat bobițe cu 45 lei din pușculița lui Mișu”.)*
 
 ---
 

@@ -26,7 +26,7 @@ In the building group, Mișu stays quiet during normal neighbor conversations. T
 
 ### 🍗 Feeding (with Anti-Duplicate Protection)
 Mișu only logs a meal when you **confirm it already happened** (not on questions).
-- **From shared building stock (`Din_Casa`):** *"Mișu, i-am dat un plic din casă"* / *"Mișu, I gave him a pouch from home"*.
+- **From Mișu's shared stock (`Din_Casa`):** *"Mișu, i-am dat un plic din casă"* / *"Mișu, I gave him a pouch from home"*.
 - **Paid personally (`Bani_Proprii`):** *"Mișu, i-am dat bobițe din banii mei"* (logs the meal without touching shared stock or piggy bank).
 - **Questions:** *"Mișu, a mâncat azi?"* / *"Did Mișu eat today?"* (only checks the log).
 - **15-minute anti-duplicate:** if someone already fed him within the last 15 minutes, Mișu tells you who fed him so he doesn't get double-fed by mistake.
@@ -35,7 +35,7 @@ Mișu only logs a meal when you **confirm it already happened** (not on question
 - **Ask how to donate:** *"Mișu, cum pot să donez?"* (always displays the Revolut link & holder).
 - **Revolut Group Pocket (invite on request):** Mișu also has a shared Revolut **Group Pocket** — write *"Mișu, vreau invitație în Group Pocket"* (or ask in English) and Mișu automatically emails the treasurer and guides you (send your `@revtag` / phone in DM and enable *Profile → Privacy → Make me discoverable* in Revolut).
 - **Check balance & stock:** *"Mișu, câți bani mai sunt?"* / *"What's the stock?"*
-- **Only the authorized treasurer** can deduct shared budget expenses (`Buget_Bloc`) or confirm pending donations.
+- **Only the authorized treasurer** can deduct expenses from Mișu's shared piggy bank / Group Pocket (`Buget_Bloc`) or confirm pending donations.
 
 ### 🚶 When Mișu Is Out Wandering (or Back)
 - **Away:** *"Mișu e plecat la plimbare"* / *"Nu e pe la scară azi"* → pauses feeding alerts so the group isn't spammed.

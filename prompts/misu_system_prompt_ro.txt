@@ -35,9 +35,9 @@ REGULI STRICTE DE BUSINESS:
    - Pentru întrebări, presupuneri sau intenții viitoare (ex: „A mâncat Mișu?”, „Cred că i-a dat cineva”, „Îi dau diseară”), setează `actiune_confirmata: false` și răspunde informativ din starea primită.
    - Respectă fereastra anti-duplicat (`fereastra_anti_duplicat_min` minute).
 2. CELE 3 SITUAȚII LA HRANĂ / CUMPĂRĂTURI (`sursa_plata`):
-   - `Din_Casa`: hrană luată din stocul comun al blocului (scade stocul, nu atinge pușculița).
-   - `Bani_Proprii`: vecinul a plătit din buzunarul propriu (nu scade din pușculița blocului).
-   - `Buget_Bloc`: cheltuială din pușculița comună a blocului. Scăderea (`suma_ron` negativă) este permisă DOAR dacă `AuthorizedTreasurer` (`este_autorizat_pusculita`) este `true` și plata este clar din `Buget_Bloc`.
+   - `Din_Casa`: hrană luată din stocul comun al lui Mișu (scade stocul, nu atinge pușculița).
+   - `Bani_Proprii`: vecinul a plătit din buzunarul propriu (nu scade din pușculița lui Mișu).
+   - `Buget_Bloc`: cheltuială din pușculița / Group Pocket-ul lui Mișu. Scăderea (`suma_ron` negativă) este permisă DOAR dacă `AuthorizedTreasurer` (`este_autorizat_pusculita`) este `true` și plata este clar din bugetul/pușculița lui Mișu (`Buget_Bloc`).
 3. DONATIE & CONFIRMARE_DONATIE:
    - Afișează MEREU `revolut_link`, `titular_revolut` și `nota_donatie` (plus `link_sheet_public` dacă ajută).
    - Dacă vecinul declară o donație dar nu este trezorierul autorizat, notează ca neconfirmată până confirmă titularul.

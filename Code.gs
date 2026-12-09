@@ -821,7 +821,7 @@ function buildCompactSystemPrompt_(cfg, snapshot, incoming, esteAutorizat, lang,
     '"motiv_vet":string,"data_vet":string,"clinica_vet":string,"status_vet":"Programata|Efectuata","nume_tratament":string}',
     'Rules:',
     '1) HRANIRE: set actiune_confirmata=true ONLY if user explicitly confirms Mișu was ALREADY fed (never for questions/guesses like "did he eat?").',
-    '2) 3 payment sources: Din_Casa (from building stock), Bani_Proprii (neighbor paid personally), Buget_Bloc (from shared piggy bank).',
+    '2) 3 payment sources: Din_Casa (from Mișu\'s shared food stock), Bani_Proprii (neighbor paid personally), Buget_Bloc (from Mișu\'s piggy bank / Group Pocket / pușculița lui Mișu).',
     '3) Only AuthorizedTreasurer=' + esteAutorizat + ' can deduct negative suma_ron from Buget_Bloc or use CONFIRMARE_DONATIE.',
     '4) For DONATIE always mention Revolut: ' + cfg.revolut_link + ' (' + cfg.titular_revolut + '). Note: ' + cfg.nota_donatie,
     '5) STATUS_PREZENTA: set actiune_confirmata=true when neighbor reports Mișu is away/wandering (plecat, la plimbare, nu e la scară, nu l-am văzut, a ieșit, e hoinar, prin cartier -> prezent=false) or back (s-a întors, a apărut, e la ușă, pe preș, a venit -> prezent=true). For questions ("unde e?", "e plecat?"), set actiune_confirmata=false.',
@@ -878,8 +878,8 @@ function executeActionAndBuildReply_(ss, cfg, incoming, ai, esteAutorizat, lang)
           });
         } else {
           return lang === 'en'
-            ? `Feeding logged, but only ${cfg.titular_revolut} can deduct from Buget_Bloc.`
-            : `Hrănirea a fost notată, dar doar ${cfg.titular_revolut} poate scădea sume din Buget_Bloc.`;
+            ? `Feeding logged, but only ${cfg.titular_revolut} can deduct from Mișu's piggy bank.`
+            : `Hrănirea a fost notată, dar doar ${cfg.titular_revolut} poate scădea sume din pușculița lui Mișu.`;
         }
       }
 
@@ -955,8 +955,8 @@ function executeActionAndBuildReply_(ss, cfg, incoming, ai, esteAutorizat, lang)
         });
         if (res.rejectedUnauthorized) {
           return lang === 'en'
-            ? `Only ${cfg.titular_revolut} is authorized to deduct ${suma} RON from Buget_Bloc.`
-            : `Doar ${cfg.titular_revolut} este autorizat să scadă ${suma} RON din pușculița Buget_Bloc.`;
+            ? `Only ${cfg.titular_revolut} is authorized to deduct ${suma} RON from Mișu's piggy bank.`
+            : `Doar ${cfg.titular_revolut} este autorizat să scadă ${suma} RON din pușculița lui Mișu.`;
         }
       }
       return ai.reply || (lang === 'en' ? 'Purchase recorded in the sheet.' : 'Achiziția a fost înregistrată în tabel.');
@@ -981,8 +981,8 @@ function executeActionAndBuildReply_(ss, cfg, incoming, ai, esteAutorizat, lang)
         });
         if (res.rejectedUnauthorized) {
           return lang === 'en'
-            ? `Vet visit saved, but only ${cfg.titular_revolut} can deduct the cost from Buget_Bloc.`
-            : `Vizita vet a fost salvată, dar doar ${cfg.titular_revolut} poate scădea costul din Buget_Bloc.`;
+            ? `Vet visit saved, but only ${cfg.titular_revolut} can deduct the cost from Mișu's piggy bank.`
+            : `Vizita vet a fost salvată, dar doar ${cfg.titular_revolut} poate scădea costul din pușculița lui Mișu.`;
         }
       }
       return ai.reply || (lang === 'en' ? 'Vet visit updated in Vizite_Vet.' : 'Vizita la veterinar a fost înregistrată în Vizite_Vet.');
@@ -2238,7 +2238,7 @@ function handleRevolutNotificationSync_(raw, hasWebhookSecret) {
   const replyText =
     direction === 'in'
       ? `✅ [Revolut Auto] +${amount} RON înregistrat în pușculiță. Sold curent: ${balance} RON.`
-      : `✅ [Revolut Auto] -${amount} RON (${isVet ? 'Vet' : 'Hrană'}) scăzut din Buget_Bloc. Sold curent: ${balance} RON.`;
+      : `✅ [Revolut Auto] -${amount} RON (${isVet ? 'Vet' : 'Hrană'}) scăzut din pușculița lui Mișu. Sold curent: ${balance} RON.`;
 
   if (raw.notifyGroup === true) {
     const groupId = getProp_('GROUP_CHAT_ID', '');
@@ -2379,7 +2379,7 @@ function sendExternalMessage_(chatId, text) {
 
 function normalizePaymentSource_(val) {
   const s = stripDiacritics_(String(val || '').toLowerCase());
-  if (s.indexOf('buget') !== -1 || s.indexOf('pusculit') !== -1 || s.indexOf('fond') !== -1 || s.indexOf('bloc') !== -1 || s.indexOf('shared') !== -1) {
+  if (s.indexOf('buget') !== -1 || s.indexOf('pusculit') !== -1 || s.indexOf('pocket') !== -1 || s.indexOf('fond') !== -1 || s.indexOf('comun') !== -1 || s.indexOf('misu') !== -1 || s.indexOf('bloc') !== -1 || s.indexOf('shared') !== -1) {
     return 'Buget_Bloc';
   }
   if (s.indexOf('propri') !== -1 || s.indexOf('personal') !== -1 || s.indexOf('buzunar') !== -1 || s.indexOf('de la mine') !== -1 || s.indexOf('meu') !== -1 || s.indexOf('own') !== -1) {
