@@ -25,8 +25,9 @@ BRIDGE_TOKEN=un_token_aleatoriu_pentru_send
 AUTH_DIR=./auth_info
 ALLOWED_GROUP_JIDS=120363...@g.us
 ALLOW_PRIVATE_CHATS=true
+PROCESS_OWN_MESSAGES=false
 ```
-*(Sfat: dacă testezi pe un număr personal care este și în alte grupuri, setează obligatoriu `ALLOWED_GROUP_JIDS` cu JID-ul grupului pisoiului și `ALLOW_PRIVATE_CHATS=false` ca să nu răspundă în chat-urile tale personale.)*
+*(Sfat: dacă testezi pe un număr personal care este și în alte grupuri, setează `ALLOWED_GROUP_JIDS` cu JID-ul grupului pisoiului, `ALLOW_PRIVATE_CHATS=false` și `PROCESS_OWN_MESSAGES=true` — astfel poți scrie și tu comenzi către Mișu, cu protecție anti-buclă pe ultimele 50 de ID-uri + prefix `🐾 *Mișu:* `.)*
 
 ---
 

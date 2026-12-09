@@ -32,6 +32,11 @@ const ALLOWED_GROUP_JIDS = (process.env.ALLOWED_GROUP_JIDS || '')
   .map((s) => s.trim())
   .filter(Boolean);
 const ALLOW_PRIVATE_CHATS = String(process.env.ALLOW_PRIVATE_CHATS || 'true').toLowerCase() !== 'false';
+const PROCESS_OWN_MESSAGES = String(process.env.PROCESS_OWN_MESSAGES || 'false').toLowerCase() === 'true';
+const BOT_REPLY_PREFIX = process.env.BOT_REPLY_PREFIX !== undefined
+  ? process.env.BOT_REPLY_PREFIX
+  : (PROCESS_OWN_MESSAGES ? '🐾 *Mișu:* ' : '');
+const MAX_SENT_IDS = 50;
 
 if (!WEBHOOK_URL) {
   console.error('ERROR: WEBHOOK_URL is not set. Copy .env.example to .env and configure WEBHOOK_URL.');
@@ -39,8 +44,38 @@ if (!WEBHOOK_URL) {
 }
 
 const logger = pino({ level: process.env.LOG_LEVEL || 'warn' });
+const sentMessageIds = new Set();
 let activeSock = null;
 let isConnected = false;
+
+function trackSentMessageId(id) {
+  if (!id) return;
+  if (sentMessageIds.has(id)) sentMessageIds.delete(id);
+  sentMessageIds.add(id);
+  while (sentMessageIds.size > MAX_SENT_IDS) {
+    const oldest = sentMessageIds.values().next().value;
+    sentMessageIds.delete(oldest);
+  }
+}
+
+function formatBotReply(rawText) {
+  const txt = String(rawText || '').trim();
+  if (!BOT_REPLY_PREFIX) return txt;
+  return BOT_REPLY_PREFIX + txt.replace(/^🐾\s*/, '');
+}
+
+async function sendBotMessage(sock, target, rawText, quotedMsg) {
+  const formatted = formatBotReply(rawText);
+  const sent = await sock.sendMessage(
+    target,
+    { text: formatted },
+    quotedMsg ? { quoted: quotedMsg } : undefined
+  );
+  if (sent && sent.key && sent.key.id) {
+    trackSentMessageId(sent.key.id);
+  }
+  return sent;
+}
 
 function loadDotEnv(filePath) {
   if (!fs.existsSync(filePath)) return;
@@ -79,7 +114,12 @@ function isMessageReplyToBot(msg, sock) {
   if (!ctx || !ctx.quotedMessage || !sock || !sock.user || !sock.user.id) return false;
   const quotedUser = baseJidUser(ctx.participant);
   const botUser = baseJidUser(sock.user.id);
-  return Boolean(quotedUser && botUser && quotedUser === botUser);
+  if (!quotedUser || !botUser || quotedUser !== botUser) return false;
+  if (PROCESS_OWN_MESSAGES) {
+    const quotedText = extractTextFromMessage(ctx.quotedMessage);
+    return quotedText.startsWith('🐾');
+  }
+  return true;
 }
 
 async function forwardToAppsScript(payload) {
@@ -161,12 +201,17 @@ async function startWhatsApp() {
 
     for (const msg of messages) {
       try {
-        if (!msg.message || msg.key.fromMe) continue;
+        if (!msg.message) continue;
         const chatId = msg.key.remoteJid || '';
         if (!chatId || chatId === 'status@broadcast' || chatId.endsWith('@newsletter')) continue;
 
         const text = extractTextFromMessage(msg.message);
         if (!text) continue;
+
+        if (msg.key.fromMe) {
+          if (!PROCESS_OWN_MESSAGES) continue;
+          if (sentMessageIds.has(msg.key.id) || text.startsWith('🐾')) continue;
+        }
 
         const isGroup = chatId.endsWith('@g.us');
         if (isGroup && ALLOWED_GROUP_JIDS.length > 0 && !ALLOWED_GROUP_JIDS.includes(chatId)) {
@@ -175,9 +220,9 @@ async function startWhatsApp() {
         if (!isGroup && !ALLOW_PRIVATE_CHATS) {
           continue;
         }
-        const rawSender = isGroup
-          ? (msg.key.participantAlt || msg.key.participant || '')
-          : (msg.key.remoteJidAlt || chatId);
+        const rawSender = msg.key.fromMe
+          ? (sock.user && sock.user.id)
+          : (isGroup ? (msg.key.participantAlt || msg.key.participant || '') : (msg.key.remoteJidAlt || chatId));
         const senderId = baseJidUser(rawSender);
         const senderName = msg.pushName || senderId || 'Vecin';
         const isReplyToBot = isGroup ? isMessageReplyToBot(msg, sock) : false;
@@ -194,11 +239,7 @@ async function startWhatsApp() {
         });
 
         if (result && result.reply) {
-          await sock.sendMessage(
-            chatId,
-            { text: String(result.reply) },
-            isGroup ? { quoted: msg } : undefined
-          );
+          await sendBotMessage(sock, chatId, result.reply, isGroup ? msg : undefined);
         }
       } catch (err) {
         console.error('Failed handling incoming message:', err.message);
@@ -245,7 +286,7 @@ function startHttpServer() {
             res.end(JSON.stringify({ ok: false, error: 'WhatsApp not connected' }));
             return;
           }
-          await activeSock.sendMessage(target, { text });
+          await sendBotMessage(activeSock, target, text);
           res.writeHead(200, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ ok: true }));
         } catch (err) {
