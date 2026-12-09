@@ -758,6 +758,27 @@ runTest('16. STATUS_PREZENTA: Plecat pauses feeding watchdog; HRANIRE or return 
   assert(backRes.reply.includes('întors') && env.ctx.getPresenceState_().state === 'Prezent', 'Should restore Prezent state');
 });
 
+runTest('17. Sentence truncation improvements: ellipses, bare links, newlines & lowStockNote survival', () => {
+  const env = createGasEnv();
+  env.ctx.setupSheets();
+
+  // 1) Ellipses (...), abbreviations (Nr.), and bare domains (revolut.me/abc) must NOT falsely split sentences
+  const cfg = env.ctx.loadConfig_(env.ss);
+  const sample = 'Miau... am verificat blocul Nr. 4! Poți dona pe revolut.me/marinastancu89 sau vezi GHID_VECINI.md. A treia propoziție.';
+  const constrained = env.ctx.enforceReplyConstraints_(sample, cfg, true, 'ro');
+  assert(constrained.includes('Miau...') && constrained.includes('revolut.me/marinastancu89') && constrained.includes('GHID_VECINI.md') && !constrained.includes('A treia'),
+    'Constrained reply failed: ' + constrained);
+
+  // 2) When stock is low and Gemini returns 2 sentences on HRANIRE, lowStockNote MUST survive!
+  env.ctx.adjustStock_(env.ss, 'Plicuri', -6, 'Test'); // 10 -> 4 (<= prag 5)
+  env.setGeminiResponder(() => ({
+    intent: 'HRANIRE', actiune_confirmata: true, tip_hrana: 'Plicuri', cantitate: 1, sursa_plata: 'Din_Casa',
+    reply: 'Miau, mulțumesc frumos! Am notat că am mâncat un plic.'
+  }));
+  const lowFeedRes = env.post({ text: 'Mișu, i-am dat un plic din casă', senderId: '0744444441', senderName: 'Ana', isGroup: true });
+  assert(lowFeedRes.reply.includes('Atenție stoc mic: Plicuri: 3'), 'Low stock warning must survive 2-sentence truncation: ' + lowFeedRes.reply);
+});
+
 if (failures.length > 0) {
   console.error('\nTOTAL FAILURES:', failures.length);
   process.exit(1);

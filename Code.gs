@@ -823,8 +823,16 @@ function executeActionAndBuildReply_(ss, cfg, incoming, ai, esteAutorizat, lang)
       }
 
       const lowStockNote = getLowStockWarning_(ss, cfg, lang);
-      return (ai.reply || (lang === 'en' ? 'Purr! Feeding logged.' : 'Miau, mulțumesc! Am notat hrănirea.')) +
-        (lowStockNote ? ' ' + lowStockNote : '');
+      let baseReply = ai.reply || (lang === 'en' ? 'Purr! Feeding logged.' : 'Miau, mulțumesc! Am notat hrănirea.');
+      if (lowStockNote) {
+        // Reserve 1 sentence slot so critical low-stock alert is never truncated
+        const reducedCfg = Object.assign({}, cfg, {
+          max_sentences_per_reply: Math.max(1, toNumber_(cfg.max_sentences_per_reply, 2) - 1)
+        });
+        baseReply = enforceReplyConstraints_(baseReply, reducedCfg, incoming.isGroup, lang);
+        return baseReply + ' ' + lowStockNote;
+      }
+      return baseReply;
     }
 
     if (intent === 'DONATIE') {
@@ -1748,31 +1756,64 @@ function shouldAddGossip_(isGroup, cfg) {
 }
 
 function enforceReplyConstraints_(text, cfg, isGroup, lang) {
-  let clean = String(text || '').trim().replace(/\s+/g, ' ');
+  let clean = String(text || '')
+    .replace(/\r\n/g, '\n')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/ *\n */g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+
   if (lang === 'ro') {
     clean = ensureRomanianDiacritics_(clean);
   }
   const maxSentences = Math.max(toNumber_(cfg.max_sentences_per_reply, 2), 1);
 
-  // Protect URLs, decimals, and common abbreviations (e.g. Ap., Nr., Dr.) before sentence splitting
+  // Protect URLs, bare domains/filenames (revolut.me/..., GHID_VECINI.md), decimals, ellipses, and abbreviations
   const placeholders = [];
-  let protectedText = clean.replace(/(https?:\/\/\S+|\b\d+\.\d+\b|\b(?:Ap|Nr|Dr|Str|Bl|Sc|Et|Ex|Etc)\.)/gi, function(m) {
-    const token = '__MISU_TOK_' + placeholders.length + '__';
-    placeholders.push(m);
-    return token;
-  });
+  let protectedText = clean.replace(
+    /(https?:\/\/\S+|\b[a-z0-9._-]+\.(?:md|ro|com|me|org|net|io|ai)(?:\/\S*)?|\b\d+\.\d+\b|\.\.\.|…|\b(?:Ap|Nr|Dr|Str|Bl|Sc|Et|Ex|Etc|Tel|Dl|Dna|Min|Buc|Kg|Ron)\.)/gi,
+    function(m) {
+      const token = '__MISU_TOK_' + placeholders.length + '__';
+      placeholders.push(m);
+      return token;
+    }
+  );
 
-  const sentences = protectedText.match(/[^.!?]+(?:[.!?]+|$)/g);
-  if (sentences && sentences.length > maxSentences) {
-    protectedText = sentences.slice(0, maxSentences).map(function(s) { return s.trim(); }).join(' ').trim();
+  // Split only at real sentence endings followed by whitespace/newline or end-of-string
+  const sentences = [];
+  const endRe = /[^.!?\n]+(?:[.!?]+|\n|$)/g;
+  let match;
+  while ((match = endRe.exec(protectedText)) !== null) {
+    const part = match[0].trim();
+    if (part) sentences.push(part);
+  }
+
+  if (sentences.length > maxSentences) {
+    protectedText = sentences.slice(0, maxSentences).join(' ').trim();
   }
 
   clean = protectedText.replace(/__MISU_TOK_(\d+)__/g, function(_, idx) {
     return placeholders[Number(idx)] || '';
   });
 
-  if (isGroup && toBool_(cfg.context_grup_scurt, true) && clean.length > 360) {
-    clean = clean.slice(0, 357) + '...';
+  // Apply short group char cap without ever slicing through a URL
+  if (isGroup && toBool_(cfg.context_grup_scurt, true)) {
+    const proseOnlyLen = clean.replace(/https?:\/\/\S+/g, '').length;
+    if (proseOnlyLen > 360) {
+      const urlKeep = [];
+      let noUrls = clean.replace(/https?:\/\/\S+/g, function(u) {
+        const k = '__URL_' + urlKeep.length + '__';
+        urlKeep.push(u);
+        return k;
+      });
+      if (noUrls.length > 380) {
+        const cutAt = noUrls.lastIndexOf(' ', 377);
+        noUrls = noUrls.slice(0, cutAt > 200 ? cutAt : 377) + '...';
+      }
+      clean = noUrls.replace(/__URL_(\d+)__/g, function(_, idx) {
+        return urlKeep[Number(idx)] || '';
+      });
+    }
   }
   return clean;
 }
