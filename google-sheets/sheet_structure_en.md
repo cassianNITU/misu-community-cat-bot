@@ -36,6 +36,9 @@ You can auto-create every tab with headers and default rows by running `setupShe
 | `Min_Ore_Intre_Proactive` | `6` | Minimum hours between proactive announcements |
 | `Ore_Liniste_Grup` | `22-08` | Quiet hours window (no proactive alerts) |
 | `Ore_Alerta_Nehranit` | `14` | Hours without a confirmed feeding before watchdog group alert |
+| `Comenteaza_La_Poze_Grup` | `TRUE` | Comment on captionless group photos when a cat/food is detected |
+| `Max_Poze_Grup_Zi` | `6` | Max unmentioned group photo comments per day |
+| `Cooldown_Poze_Min` | `10` | Cooldown in minutes between unmentioned photo comments |
 | `Retentie_Jurnal_Zile` | `60` | Retention days for `Jurnal_Hranire` and `Jurnal_Proactiv` |
 | `Sterge_Neconfirmate_Zile` | `7` | Days before deleting unconfirmed log rows |
 | `Pastreaza_Istoric_Financiar` | `TRUE` | Always preserve `Donatii_Bani` |

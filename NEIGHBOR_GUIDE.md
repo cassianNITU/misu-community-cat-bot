@@ -10,6 +10,7 @@
 In the building group, Mișu stays quiet during normal neighbor conversations. To get a reply:
 1. Mention his name anywhere in the message: **`Mișu`**, **`Misu`**, or **`Mishu`**;
 2. Or **Reply** directly to one of Mișu's previous messages (`🐾 *Mișu:* ...`).
+3. **Photos of Mișu:** if you post a photo of the cat or his food (even without any caption!), Mișu recognizes him and replies warmly (and automatically switches him back to **Prezent** if he was marked away; ignores unrelated photos).
 
 > 🤖 **No fixed commands to memorize!** Mișu uses **AI** to understand natural conversation and **automatically extract your intent** from almost any phrasing (Romanian or English, with or without diacritics, colloquialisms or typos like *"papă"*, *"bobitze"*, *"vetrinar"*). Just write naturally!
 >

@@ -17,7 +17,8 @@ const {
   default: makeWASocket,
   useMultiFileAuthState,
   DisconnectReason,
-  fetchLatestBaileysVersion
+  fetchLatestBaileysVersion,
+  downloadMediaMessage
 } = require('@whiskeysockets/baileys');
 
 // Load .env manually if present (zero extra dependency)
@@ -37,6 +38,9 @@ const BOT_REPLY_PREFIX = process.env.BOT_REPLY_PREFIX !== undefined
   ? process.env.BOT_REPLY_PREFIX
   : (PROCESS_OWN_MESSAGES ? '🐾 *Mișu:* ' : '');
 const MAX_SENT_IDS = 50;
+const ENABLE_PHOTO_BRIDGE = String(process.env.ENABLE_PHOTO_BRIDGE || 'true').toLowerCase() !== 'false';
+const PHOTO_BURST_DEBOUNCE_MS = 15000;
+const lastPhotoForwardedAt = new Map();
 
 if (!WEBHOOK_URL) {
   console.error('ERROR: WEBHOOK_URL is not set. Copy .env.example to .env and configure WEBHOOK_URL.');
@@ -98,6 +102,47 @@ function baseJidUser(jid) {
   return String(jid).split('@')[0].split(':')[0].replace(/[^0-9a-zA-Z_]/g, '');
 }
 
+async function extractImagePayload(msg, sock, hasMentionOrReply) {
+  if (!ENABLE_PHOTO_BRIDGE || !msg || !msg.message || !msg.message.imageMessage) {
+    return null;
+  }
+  const img = msg.message.imageMessage;
+  if (hasMentionOrReply) {
+    try {
+      const buf = await downloadMediaMessage(
+        msg,
+        'buffer',
+        {},
+        { logger, reuploadRequest: sock.updateMediaMessage }
+      );
+      if (buf && buf.length > 0 && buf.length <= 1500000) {
+        return {
+          imageBase64: buf.toString('base64'),
+          imageMimeType: img.mimetype || 'image/jpeg'
+        };
+      }
+    } catch (err) {
+      logger.warn('Full photo download failed, falling back to thumbnail: ' + err.message);
+    }
+  }
+  if (img.jpegThumbnail && img.jpegThumbnail.length > 0) {
+    return {
+      imageBase64: Buffer.from(img.jpegThumbnail).toString('base64'),
+      imageMimeType: 'image/jpeg'
+    };
+  }
+  return null;
+}
+
+function hasQuickBotMention(text) {
+  const norm = String(text || '')
+    .replace(/[șş]/gi, 's')
+    .replace(/[țţ]/gi, 't')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+  return /(^|[^a-z0-9])(misu|mishu)([^a-z0-9]|$)/.test(norm);
+}
 function extractTextFromMessage(messageObj) {
   if (!messageObj) return '';
   return (
@@ -206,7 +251,8 @@ async function startWhatsApp() {
         if (!chatId || chatId === 'status@broadcast' || chatId.endsWith('@newsletter')) continue;
 
         const text = extractTextFromMessage(msg.message);
-        if (!text) continue;
+        const hasImageMsg = Boolean(msg.message.imageMessage);
+        if (!text && !hasImageMsg) continue;
 
         if (msg.key.fromMe) {
           if (!PROCESS_OWN_MESSAGES) continue;
@@ -226,8 +272,22 @@ async function startWhatsApp() {
         const senderId = baseJidUser(rawSender);
         const senderName = msg.pushName || senderId || 'Vecin';
         const isReplyToBot = isGroup ? isMessageReplyToBot(msg, sock) : false;
+        const hasMentionOrReply = isReplyToBot || hasQuickBotMention(text);
 
-        const result = await forwardToAppsScript({
+        // Local 15s burst debounce for unmentioned album photos in a group
+        if (hasImageMsg && !hasMentionOrReply) {
+          const nowMs = Date.now();
+          const lastAt = lastPhotoForwardedAt.get(chatId) || 0;
+          if (nowMs - lastAt < PHOTO_BURST_DEBOUNCE_MS) {
+            continue;
+          }
+          lastPhotoForwardedAt.set(chatId, nowMs);
+        }
+
+        const imgPayload = hasImageMsg ? await extractImagePayload(msg, sock, hasMentionOrReply) : null;
+        if (!text && !imgPayload) continue;
+
+        const payload = {
           text,
           senderId,
           senderName,
@@ -236,7 +296,13 @@ async function startWhatsApp() {
           isReplyToBot,
           syncReply: true,
           fromMe: false
-        });
+        };
+        if (imgPayload) {
+          payload.imageBase64 = imgPayload.imageBase64;
+          payload.imageMimeType = imgPayload.imageMimeType;
+        }
+
+        const result = await forwardToAppsScript(payload);
 
         if (result && result.reply) {
           await sendBotMessage(sock, chatId, result.reply, isGroup ? msg : undefined);

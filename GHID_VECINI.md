@@ -10,6 +10,7 @@
 Pe grupul blocului, Mișu **nu intervine** în discuțiile obișnuite dintre vecini. Ca să îți răspundă, fă una din aceste două acțiuni:
 1. Scrie numele lui oriunde în mesaj: **`Mișu`**, **`Misu`** sau **`Mishu`** *(cu sau fără diacritice)*;
 2. Sau dă **Reply** direct la un mesaj trimis anterior de Mișu (`🐾 *Mișu:* ...`).
+3. **Poze cu Mișu:** dacă postezi o poză cu pisoiul sau mâncarea lui (chiar și fără niciun text!), Mișu o recunoaște și comentează drăguț (iar dacă era plecat, îl trece automat pe **Prezent**; la poze fără legătură tace).
 
 > 🤖 **Nu trebuie să memorezi comenzi fixe!** Mișu folosește **AI** ca să înțeleagă limbajul natural și **să extragă automat intenția** din aproape orice formulare (în română sau engleză, cu sau fără diacritice, cu prescurtări sau greșeli de tastare gen *„papă”*, *„bobitze”*, *„somnic”*, *„vetrinar”*). Scrie-i firesc, ca unui vecin!
 >

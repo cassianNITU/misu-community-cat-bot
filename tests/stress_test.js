@@ -297,7 +297,7 @@ runTest('1. setupSheets initializes 8 tabs idempotently', () => {
     assert(env.ss.getSheetByName(t) !== null, 'Missing tab ' + t);
   }
   assert(env.ss.getSheetByName('Stoc_Hrana').getLastRow() === 3, 'Stoc_Hrana should have header + 2 rows');
-  assert(env.ss.getSheetByName('Config').getLastRow() === 32, 'Config should have header + 31 keys, got ' + env.ss.getSheetByName('Config').getLastRow());
+  assert(env.ss.getSheetByName('Config').getLastRow() === 35, 'Config should have header + 34 keys, got ' + env.ss.getSheetByName('Config').getLastRow());
 });
 
 runTest('2. 0-token group noise flood (500 messages without mention -> 0 Gemini calls)', () => {
@@ -805,8 +805,49 @@ runTest('18. Adaptive sentence budget: CHAT stays concise (2 on group / 3 privat
   assert(vetGroup.reply.includes('A patra'), 'Group VIZITA_VET must preserve all 4 sentences: ' + vetGroup.reply);
 });
 
+runTest('19. Multimodal group photos: IGNORE unrelated, comment on cat + restore Prezent, burst/cooldown 0-token gate', () => {
+  const env = createGasEnv({ startTime: '2026-12-09T12:00:00' });
+  env.ctx.setupSheets();
+
+  // Mark Mișu as Plecat first
+  env.ctx.setPresenceState_(false, 'Vlad', 'Plecat');
+
+  // 1) Unmentioned unrelated photo (parking/bill) -> Gemini returns IGNORE -> no reply, does NOT trigger cooldown
+  env.setGeminiResponder((_, body) => {
+    const lastParts = body.contents[body.contents.length - 1].parts;
+    assert(lastParts.some(p => p.inlineData && p.inlineData.data === 'ZmFrZS1pbWc='), 'inlineData must be sent to Gemini');
+    return { intent: 'IGNORE', pisica_detectata: false, reply: '' };
+  });
+  const ignoreRes = env.post({ text: '', imageBase64: 'ZmFrZS1pbWc=', imageMimeType: 'image/jpeg', senderId: '0766666661', isGroup: true });
+  assert(ignoreRes.ignored === true && ignoreRes.reason === 'image_not_relevant', 'Unrelated photo must be ignored silently');
+  assert(env.ctx.getPresenceState_().state === 'Plecat', 'Unrelated photo must not restore Prezent');
+
+  // 2) Album photo 2 within 45s burst lock -> blocked at 0 tokens!
+  const beforeCalls = env.geminiCallCount();
+  const burstRes = env.post({ text: '', imageBase64: 'ZmFrZS1pbWc=', senderId: '0766666661', isGroup: true });
+  assert(burstRes.ignored === true && burstRes.reason === 'photo_burst_debounce' && env.geminiCallCount() === beforeCalls, 'Album burst must use 0 tokens');
+
+  // 3) Advance 60s (past burst lock), post cat photo -> replies warmly & restores Prezent!
+  env.advanceMinutes(1);
+  env.setGeminiResponder(() => ({ intent: 'CHAT', pisica_detectata: true, reply: 'Miau, ce somnic bun trag pe preș!' }));
+  const catRes = env.post({ text: '', imageBase64: 'ZmFrZS1pbWc=', senderId: '0766666661', isGroup: true });
+  assert(catRes.ok === true && catRes.reply.includes('somnic'), 'Cat photo should receive warm reply: ' + catRes.reply);
+  assert(env.ctx.getPresenceState_().state === 'Prezent', 'Cat photo must restore Plecat -> Prezent');
+
+  // 4) Another unmentioned photo 2 min later (< cooldown_poze_min=10) -> blocked at 0 tokens!
+  env.advanceMinutes(2);
+  const callsBeforeCooldown = env.geminiCallCount();
+  const coolRes = env.post({ text: '', imageBase64: 'ZmFrZS1pbWc=', senderId: '0766666662', isGroup: true });
+  assert(coolRes.ignored === true && coolRes.reason === 'photo_cooldown_active' && env.geminiCallCount() === callsBeforeCooldown, 'Photo cooldown must block at 0 tokens');
+
+  // 5) Photo WITH explicit mention ("Mișu, uite bonul") bypasses unmentioned cooldown!
+  env.setGeminiResponder(() => ({ intent: 'STATUS', pisica_detectata: false, reply: 'Mulțumesc pentru poză!' }));
+  const mentionedPhoto = env.post({ text: 'Mișu, uite bonul', imageBase64: 'ZmFrZS1pbWc=', senderId: '0766666662', isGroup: true });
+  assert(mentionedPhoto.ok === true && mentionedPhoto.reply.includes('Mulțumesc'), 'Mentioned photo must bypass unmentioned cooldown');
+});
+
 if (failures.length > 0) {
   console.error('\nTOTAL FAILURES:', failures.length);
   process.exit(1);
 }
-console.log('\nALL 18 STRESS TEST SUITES PASSED!');
+console.log('\nALL 19 STRESS TEST SUITES PASSED!');

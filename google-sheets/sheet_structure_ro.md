@@ -36,6 +36,9 @@ Poți crea toate tab-urile automat rulând funcția `setupSheets()` din `Code.gs
 | `Min_Ore_Intre_Proactive` | `6` | Minim ore între două alerte proactive |
 | `Ore_Liniste_Grup` | `22-08` | Interval orar de liniște (fără mesaje proactive) |
 | `Ore_Alerta_Nehranit` | `14` | Ore fără hrănire confirmată înainte de alertă watchdog pe grup |
+| `Comenteaza_La_Poze_Grup` | `TRUE` | Comentează pe grup și la poze fără text dacă apare pisica/hrana |
+| `Max_Poze_Grup_Zi` | `6` | Maxim comentarii la poze fără menționare pe zi |
+| `Cooldown_Poze_Min` | `10` | Cooldown (minute) între comentarii la poze fără menționare |
 | `Retentie_Jurnal_Zile` | `60` | Zile de retenție pentru `Jurnal_Hranire` și `Jurnal_Proactiv` |
 | `Sterge_Neconfirmate_Zile` | `7` | Zile până la curățarea rândurilor neconfirmate din jurnal |
 | `Pastreaza_Istoric_Financiar` | `TRUE` | Păstrează permanent istoricul din `Donatii_Bani` |

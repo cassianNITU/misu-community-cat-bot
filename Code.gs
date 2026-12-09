@@ -59,6 +59,9 @@ const DEFAULT_CONFIG = {
   min_ore_intre_proactive: 6,
   ore_liniste_grup: '22-08',
   ore_alerta_nehranit: 14,
+  comenteaza_la_poze_grup: true,
+  max_poze_grup_zi: 6,
+  cooldown_poze_min: 10,
   retentie_jurnal_zile: 60,
   sterge_neconfirmate_zile: 7,
   pastreaza_istoric_financiar: true,
@@ -131,7 +134,8 @@ function doPost(e) {
     }
 
     const incoming = extractIncomingMessage_(raw);
-    if (!incoming || !incoming.text || incoming.fromMe) {
+    const hasImage = Boolean(incoming && incoming.imageBase64);
+    if (!incoming || (!incoming.text && !hasImage) || incoming.fromMe) {
       return jsonResponse_({ ok: true, ignored: true, reason: 'empty_or_self' });
     }
 
@@ -140,11 +144,22 @@ function doPost(e) {
     const text = incoming.text.trim();
     const lang = resolveLanguage_(text, cfg);
 
-    // 1) Cheap filter (0 tokens): group messages require mention or reply to bot
+    // 1) Cheap filter (0 tokens): group messages require mention/reply OR eligible unmentioned group photo
+    let hasMentionOrReply = true;
+    let isUnmentionedGroupPhoto = false;
     if (incoming.isGroup && toBool_(cfg.group_requires_mention_or_reply, true)) {
-      const mentioned = containsBotMention_(text, cfg.bot_name_variants);
-      if (!mentioned && !incoming.isReplyToBot) {
-        return jsonResponse_({ ok: true, ignored: true, reason: 'group_no_mention_or_reply', tokensUsed: 0 });
+      const mentioned = text ? containsBotMention_(text, cfg.bot_name_variants) : false;
+      hasMentionOrReply = mentioned || incoming.isReplyToBot;
+      if (!hasMentionOrReply) {
+        if (hasImage && toBool_(cfg.comenteaza_la_poze_grup, true)) {
+          const photoGate = checkGroupPhotoGate_(cfg);
+          if (!photoGate.allowed) {
+            return jsonResponse_({ ok: true, ignored: true, reason: photoGate.reason, tokensUsed: 0 });
+          }
+          isUnmentionedGroupPhoto = true;
+        } else {
+          return jsonResponse_({ ok: true, ignored: true, reason: 'group_no_mention_or_reply', tokensUsed: 0 });
+        }
       }
     }
 
@@ -208,14 +223,37 @@ function doPost(e) {
 
     const stateSnapshot = buildStateSnapshot_(ss, cfg, incoming.isGroup);
     const recentHistory = getRecentChatHistory_(incoming.chatId, incoming.isGroup, cfg);
-    const aiResult = callGemini_(apiKey, text, incoming, cfg, stateSnapshot, esteAutorizatPusculita, lang, recentHistory);
+    const aiResult = callGemini_(
+      apiKey,
+      text,
+      incoming,
+      cfg,
+      stateSnapshot,
+      esteAutorizatPusculita,
+      lang,
+      recentHistory,
+      hasMentionOrReply
+    );
 
     // 6) Execute sheet actions under LockService and enforce adaptive business constraints
     const aiIntent = stripDiacritics_(String(aiResult.intent || 'CHAT')).toUpperCase();
+    if (aiIntent === 'IGNORE' && !hasMentionOrReply) {
+      return jsonResponse_({ ok: true, ignored: true, reason: 'image_not_relevant' });
+    }
+
+    if (aiResult.pisica_detectata === true && getPresenceState_().state === 'Plecat') {
+      setPresenceState_(true, incoming.senderName, 'Poză pe grup');
+      clearWatchdogAlerted_();
+    }
+
     const finalReply = executeActionAndBuildReply_(ss, cfg, incoming, aiResult, esteAutorizatPusculita, lang);
     const boundedReply = enforceReplyConstraints_(finalReply, cfg, incoming.isGroup, lang, aiIntent);
 
-    appendChatHistory_(incoming.chatId, text, boundedReply, incoming.isGroup, cfg);
+    if (isUnmentionedGroupPhoto && boundedReply) {
+      markGroupPhotoCommented_();
+    }
+
+    appendChatHistory_(incoming.chatId, text || '[Poză]', boundedReply, incoming.isGroup, cfg);
     maybeSendReply_(incoming, boundedReply);
     return jsonResponse_({
       ok: true,
@@ -581,6 +619,9 @@ function setupSheets() {
       ['Min_Ore_Intre_Proactive', DEFAULT_CONFIG.min_ore_intre_proactive, 'Minim ore între alerte proactive'],
       ['Ore_Liniste_Grup', DEFAULT_CONFIG.ore_liniste_grup, 'Interval orar fără alerte proactive (ex: 22-08)'],
       ['Ore_Alerta_Nehranit', DEFAULT_CONFIG.ore_alerta_nehranit, 'Ore fără hrănire confirmată înainte de alertă watchdog'],
+      ['Comenteaza_La_Poze_Grup', 'TRUE', 'Comentează pe grup la poze fără text doar dacă apare pisica/hrana'],
+      ['Max_Poze_Grup_Zi', DEFAULT_CONFIG.max_poze_grup_zi, 'Maxim comentarii la poze fără menționare pe zi'],
+      ['Cooldown_Poze_Min', DEFAULT_CONFIG.cooldown_poze_min, 'Cooldown (minute) între comentarii la poze fără menționare'],
       ['Retentie_Jurnal_Zile', DEFAULT_CONFIG.retentie_jurnal_zile, 'Zile păstrare jurnal hrănire și loguri'],
       ['Sterge_Neconfirmate_Zile', DEFAULT_CONFIG.sterge_neconfirmate_zile, 'Zile până la ștergerea intrărilor neconfirmate'],
       ['Pastreaza_Istoric_Financiar', 'TRUE', 'Păstrează permanent Donatii_Bani'],
@@ -633,12 +674,12 @@ function testGeminiConnection() {
 // CORE BUSINESS LOGIC & GEMINI INTEGRATION
 // ============================================================================
 
-function callGemini_(apiKey, userText, incoming, cfg, snapshot, esteAutorizat, lang, recentHistory) {
+function callGemini_(apiKey, userText, incoming, cfg, snapshot, esteAutorizat, lang, recentHistory, hasMentionOrReply) {
   const model = getProp_('GEMINI_MODEL', 'gemini-3.5-flash-lite');
   const url = 'https://generativelanguage.googleapis.com/v1beta/models/' +
     encodeURIComponent(model) + ':generateContent';
 
-  const systemPrompt = buildCompactSystemPrompt_(cfg, snapshot, incoming, esteAutorizat, lang);
+  const systemPrompt = buildCompactSystemPrompt_(cfg, snapshot, incoming, esteAutorizat, lang, hasMentionOrReply);
   // Reserve headroom for JSON wrapper tokens and detailed multi-sentence responses
   const maxTokens = Math.max(toNumber_(cfg.max_tokeni_raspuns, 160) + 220, 360);
 
@@ -648,15 +689,22 @@ function callGemini_(apiKey, userText, incoming, cfg, snapshot, esteAutorizat, l
       contents.push(recentHistory[i]);
     }
   }
-  contents.push({
-    role: 'user',
-    parts: [{
-      text: 'Sender: ' + incoming.senderName +
-        ' | IsGroup: ' + incoming.isGroup +
-        ' | AuthorizedTreasurer: ' + esteAutorizat +
-        '\nMessage: ' + userText
-    }]
-  });
+  const userParts = [{
+    text: 'Sender: ' + incoming.senderName +
+      ' | IsGroup: ' + incoming.isGroup +
+      ' | AuthorizedTreasurer: ' + esteAutorizat +
+      ' | ExplicitMentionOrReply: ' + (hasMentionOrReply !== false) +
+      '\nMessage: ' + (userText || '[Neighbor shared a photo with no caption]')
+  }];
+  if (incoming.imageBase64) {
+    userParts.push({
+      inlineData: {
+        mimeType: incoming.imageMimeType || 'image/jpeg',
+        data: incoming.imageBase64
+      }
+    });
+  }
+  contents.push({ role: 'user', parts: userParts });
 
   const generationConfig = {
     temperature: 0.3,
@@ -740,7 +788,7 @@ function callGemini_(apiKey, userText, incoming, cfg, snapshot, esteAutorizat, l
   }
 }
 
-function buildCompactSystemPrompt_(cfg, snapshot, incoming, esteAutorizat, lang) {
+function buildCompactSystemPrompt_(cfg, snapshot, incoming, esteAutorizat, lang, hasMentionOrReply) {
   const gossipMode = shouldAddGossip_(incoming.isGroup, cfg);
   const styleNote = incoming.isGroup && toBool_(cfg.context_grup_scurt, true)
     ? 'Group mode: extra concise, practical.' + (gossipMode ? ' Include 1 tiny playful cat remark.' : '')
@@ -755,8 +803,8 @@ function buildCompactSystemPrompt_(cfg, snapshot, incoming, esteAutorizat, lang)
     'Understand colloquial Romanian, diminutives, slang, and typos with or without diacritics: mancare/hrana/papa/papica, bobite/bobitze/boabe, conserva/pateu/plic, sominic/somnic/doarme, vet/vetrinar/veterinar/doctor.',
     styleNote,
     'Return ONLY compact single-line valid JSON (omit null/empty/unused fields) with keys:',
-    '{"reply":string,"intent":"HRANIRE|CUMPARATURA|DONATIE|CONFIRMARE_DONATIE|VIZITA_VET|TRATAMENT_VET|STATUS_PREZENTA|GHID|AJUTOR|STATUS|CHAT",',
-    '"actiune_confirmata":boolean,"prezent":boolean,"tip_hrana":"Plicuri|Bobite_Kg|Apa|Altceva","cantitate":number,',
+    '{"reply":string,"intent":"HRANIRE|CUMPARATURA|DONATIE|CONFIRMARE_DONATIE|VIZITA_VET|TRATAMENT_VET|STATUS_PREZENTA|GHID|AJUTOR|STATUS|CHAT|IGNORE",',
+    '"actiune_confirmata":boolean,"prezent":boolean,"pisica_detectata":boolean,"tip_hrana":"Plicuri|Bobite_Kg|Apa|Altceva","cantitate":number,',
     '"sursa_plata":"Din_Casa|Bani_Proprii|Buget_Bloc","suma_ron":number,"nume_donator":string,',
     '"motiv_vet":string,"data_vet":string,"clinica_vet":string,"status_vet":"Programata|Efectuata","nume_tratament":string}',
     'Rules:',
@@ -766,6 +814,7 @@ function buildCompactSystemPrompt_(cfg, snapshot, incoming, esteAutorizat, lang)
     '4) For DONATIE always mention Revolut: ' + cfg.revolut_link + ' (' + cfg.titular_revolut + ').',
     '5) STATUS_PREZENTA: set actiune_confirmata=true when neighbor reports Mișu is away/wandering (plecat, la plimbare, nu e la scară, nu l-am văzut, a ieșit, e hoinar, prin cartier -> prezent=false) or back (s-a întors, a apărut, e la ușă, pe preș, a venit -> prezent=true). For questions ("unde e?", "e plecat?"), set actiune_confirmata=false.',
     '6) Use intent="GHID" if user asks for the neighbor guide/tutorial/instructions link, or intent="AJUTOR" if user asks for a list of commands/what Mișu can do.',
+    '7) PHOTOS: If an image is attached, set pisica_detectata=true if you see a cat/kitten, cat food bowl, or vet/pet care item. If ExplicitMentionOrReply=false (unmentioned group photo) and the photo is NOT about a cat/cat food/vet care (e.g. parking, utility bill, meme, random people), return {"intent":"IGNORE","pisica_detectata":false,"reply":""}. Never log HRANIRE/CUMPARATURA from a captionless photo unless clearly a pet receipt with caption.',
     'State: ' + JSON.stringify(snapshot)
   ].join('\n');
 }
@@ -1865,11 +1914,13 @@ function extractIncomingMessage_(raw) {
   if (!raw || typeof raw !== 'object') return null;
 
   // 1) Generic webhook JSON format (recommended for bridges / tests)
-  if (raw.text !== undefined || raw.message !== undefined) {
+  if (raw.text !== undefined || raw.message !== undefined || raw.imageBase64 !== undefined) {
     const botNum = normalizeId_(getProp_('BOT_PHONE_NUMBER', ''));
     const senderId = String(raw.senderId || raw.from || raw.phone || '');
     return {
       text: String(raw.text || raw.message || ''),
+      imageBase64: raw.imageBase64 ? String(raw.imageBase64) : '',
+      imageMimeType: String(raw.imageMimeType || 'image/jpeg'),
       senderId: senderId,
       senderName: String(raw.senderName || raw.pushName || raw.name || senderId || 'Vecin'),
       chatId: String(raw.chatId || raw.groupId || senderId),
@@ -2059,4 +2110,43 @@ function appendChatHistory_(chatId, userText, botReply, isGroup, cfg) {
     b: String(botReply).slice(0, 180)
   });
   putCacheValue_(key, JSON.stringify(turns.slice(-maxTurns)), 600);
+}
+
+// ============================================================================
+// GROUP PHOTO QUOTA, COOLDOWN & ALBUM BURST DEBOUNCE
+// ============================================================================
+
+function checkGroupPhotoGate_(cfg) {
+  const nowMs = new Date().getTime();
+  const todayStr = formatDate_(new Date(nowMs));
+  const maxDaily = toNumber_(cfg.max_poze_grup_zi, 6);
+  const lastDate = getProp_('PHOTO_LAST_DATE', '');
+  const countToday = lastDate === todayStr ? toNumber_(getProp_('PHOTO_COUNT_TODAY', '0'), 0) : 0;
+
+  if (maxDaily <= 0 || countToday >= maxDaily) {
+    return { allowed: false, reason: 'max_poze_grup_zi_reached' };
+  }
+
+  const cooldownMin = toNumber_(cfg.cooldown_poze_min, 10);
+  const lastCommentTs = toNumber_(getProp_('PHOTO_LAST_COMMENT_TS', '0'), 0);
+  if (lastCommentTs > 0 && (nowMs - lastCommentTs) < cooldownMin * 60000) {
+    return { allowed: false, reason: 'photo_cooldown_active' };
+  }
+
+  // 45-second album burst debounce prevents checking 4 consecutive photos in one upload
+  if (getCacheValue_('photo_burst_lock') !== null) {
+    return { allowed: false, reason: 'photo_burst_debounce' };
+  }
+  putCacheValue_('photo_burst_lock', '1', 45);
+  return { allowed: true };
+}
+
+function markGroupPhotoCommented_() {
+  const nowMs = new Date().getTime();
+  const todayStr = formatDate_(new Date(nowMs));
+  const lastDate = getProp_('PHOTO_LAST_DATE', '');
+  const countToday = lastDate === todayStr ? toNumber_(getProp_('PHOTO_COUNT_TODAY', '0'), 0) : 0;
+  setProp_('PHOTO_LAST_DATE', todayStr);
+  setProp_('PHOTO_COUNT_TODAY', String(countToday + 1));
+  setProp_('PHOTO_LAST_COMMENT_TS', String(nowMs));
 }

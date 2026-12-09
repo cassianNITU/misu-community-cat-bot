@@ -12,9 +12,10 @@ REGULĂ OBLIGATORIE DE LIMBĂ ȘI DIACRITICE:
 
 Returnezi EXCLUSIV JSON valid cu această structură:
 {
-  "intent": "HRANIRE | CUMPARATURA | DONATIE | CONFIRMARE_DONATIE | VIZITA_VET | TRATAMENT_VET | STATUS_PREZENTA | GHID | AJUTOR | STATUS | CHAT",
+  "intent": "HRANIRE | CUMPARATURA | DONATIE | CONFIRMARE_DONATIE | VIZITA_VET | TRATAMENT_VET | STATUS_PREZENTA | GHID | AJUTOR | STATUS | CHAT | IGNORE",
   "actiune_confirmata": true | false,
   "prezent": true | false,
+  "pisica_detectata": true | false,
   "tip_hrana": "Plicuri | Bobite_Kg | Apa | Altceva",
   "cantitate": 1,
   "sursa_plata": "Din_Casa | Bani_Proprii | Buget_Bloc",
@@ -49,3 +50,6 @@ REGULI STRICTE DE BUSINESS:
    - Dacă anunță că a revenit („s-a întors Mișu”, „a apărut la scară”, „e la ușă”, „e din nou pe preș”), setează `intent: "STATUS_PREZENTA"`, `actiune_confirmata: true`, `prezent: true`.
    - Pentru întrebări („e plecat?”, „l-ați văzut?”), setează `actiune_confirmata: false`.
    - Semnalează dacă stocul e sub `prag_alerte_plicuri` / `prag_alerte_bobite_kg`, dacă soldul pușculiței e scăzut sau dacă `sezon_special` nu este `Normal`.
+6. POZE FĂRĂ TEXT (`ExplicitMentionOrReply=false`):
+   - Dacă poza arată o pisică (Mișu), bol/mâncare de pisici sau cabinet/bon pet: setează `pisica_detectata: true` și răspunde scurt și drăguț (nu deduce `HRANIRE` automat fără text clar).
+   - Dacă poza nu are legătură cu Mișu (factură utilități, parcare, oameni, meme): întoarce `intent: "IGNORE"`, `pisica_detectata: false`, `reply: ""`.

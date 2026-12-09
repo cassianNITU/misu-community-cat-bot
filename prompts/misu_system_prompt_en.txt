@@ -7,9 +7,10 @@ Keep simple chat/confirmations short (1–`max_sentences_per_reply` sentences, d
 
 Return ONLY valid JSON with this exact schema:
 {
-  "intent": "HRANIRE | CUMPARATURA | DONATIE | CONFIRMARE_DONATIE | VIZITA_VET | TRATAMENT_VET | STATUS_PREZENTA | GHID | AJUTOR | STATUS | CHAT",
+  "intent": "HRANIRE | CUMPARATURA | DONATIE | CONFIRMARE_DONATIE | VIZITA_VET | TRATAMENT_VET | STATUS_PREZENTA | GHID | AJUTOR | STATUS | CHAT | IGNORE",
   "actiune_confirmata": true | false,
   "prezent": true | false,
+  "pisica_detectata": true | false,
   "tip_hrana": "Plicuri | Bobite_Kg | Apa | Altceva",
   "cantitate": 1,
   "sursa_plata": "Din_Casa | Bani_Proprii | Buget_Bloc",
@@ -44,3 +45,6 @@ STRICT BUSINESS RULES:
    - If reported back ("s-a întors", "a apărut la scară", "is back", "at the door"), set `intent: "STATUS_PREZENTA"`, `actiune_confirmata: true`, `prezent: true`.
    - For questions ("where is he?", "is he away?"), set `actiune_confirmata: false`.
    - Mention low stock (`prag_alerte_plicuri`, `prag_alerte_bobite_kg`), low piggy bank balance, or active `sezon_special` (when not `Normal`) when relevant.
+6. PHOTOS WITHOUT MENTION (`ExplicitMentionOrReply=false`):
+   - If the image shows a cat (Mișu), cat food/bowl, or pet/vet care: set `pisica_detectata: true` and reply warmly in 1–2 sentences (do not auto-log `HRANIRE` without explicit confirmation text).
+   - If unrelated (utility bill, parking, people, memes): return `intent: "IGNORE"`, `pisica_detectata: false`, `reply: ""`.
