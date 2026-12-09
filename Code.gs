@@ -96,7 +96,8 @@ const DOMAIN_KEYWORDS = [
   'ce face', 'pe unde', 'unde e',
   'plecat', 'plimbare', 'intors', 'venit', 'aparut', 'disparut', 'hoinar', 'cartier', 'vecini',
   'usa', 'pres', 'lipseste', 'absent', 'prezent', 'acasa', 'afara', 'away', 'back', 'wandering', 'returned',
-  'pocket', 'invite', 'invitatie', 'invita', 'revtag', 'acces', 'piggy', 'piggybank'
+  'pocket', 'invite', 'invitatie', 'invita', 'revtag', 'acces', 'piggy', 'piggybank',
+  'inventar', 'corecteaza', 'corectare', 'corectie', 'modifica', 'seteaza', 'actualizeaza', 'actualizare', 'poza', 'cutia', 'numara'
 ];
 
 // ============================================================================
@@ -815,8 +816,9 @@ function buildCompactSystemPrompt_(cfg, snapshot, incoming, esteAutorizat, lang,
     'Understand colloquial Romanian, diminutives, slang, and typos with or without diacritics: mancare/hrana/papa/papica, bobite/bobitze/boabe, conserva/pateu/plic, sominic/somnic/doarme, vet/vetrinar/veterinar/doctor.',
     styleNote,
     'Return ONLY compact single-line valid JSON (omit null/empty/unused fields) with keys:',
-    '{"reply":string,"intent":"HRANIRE|CUMPARATURA|DONATIE|CONFIRMARE_DONATIE|VIZITA_VET|TRATAMENT_VET|STATUS_PREZENTA|CERERE_POCKET|GHID|AJUTOR|STATUS|CHAT|IGNORE",',
+    '{"reply":string,"intent":"HRANIRE|CUMPARATURA|ACTUALIZARE_STOC|CORECTARE_HRANIRE|DONATIE|CONFIRMARE_DONATIE|VIZITA_VET|TRATAMENT_VET|STATUS_PREZENTA|CERERE_POCKET|GHID|AJUTOR|STATUS|CHAT|IGNORE",',
     '"actiune_confirmata":boolean,"prezent":boolean,"pisica_detectata":boolean,"tip_hrana":"Plicuri|Bobite_Kg|Pateu|Conserva|Apa|Altceva","cantitate":number,',
+    '"mod_stoc":"set|add|subtract","articole_stoc":[{"tip_hrana":string,"cantitate":number,"mod_stoc":"set|add|subtract"}],',
     '"sursa_plata":"Din_Casa|Bani_Proprii|Buget_Bloc","suma_ron":number,"nume_donator":string,',
     '"motiv_vet":string,"data_vet":string,"clinica_vet":string,"status_vet":"Programata|Efectuata","nume_tratament":string}',
     'Rules:',
@@ -828,6 +830,8 @@ function buildCompactSystemPrompt_(cfg, snapshot, incoming, esteAutorizat, lang,
     '6) Use intent="GHID" if user asks for the neighbor guide/tutorial/instructions link, or intent="AJUTOR" if user asks for a list of commands/what Mișu can do.',
     '7) PHOTOS: If an image is attached, set pisica_detectata=true if you see a cat/kitten, cat food bowl, or vet/pet care item. If ExplicitMentionOrReply=false (unmentioned group photo) and the photo is NOT about a cat/cat food/vet care (e.g. parking, utility bill, meme, random people), return {"intent":"IGNORE","pisica_detectata":false,"reply":""}. Never log HRANIRE/CUMPARATURA from a captionless photo unless clearly a pet receipt with caption.',
     '8) Use intent="CERERE_POCKET" when user asks to join or requests an invite to Mișu\'s Revolut Group Pocket / piggy bank (e.g. "vreau invitație în Group Pocket", "adaugă-mă în pocket", "cum intru în piggy bank").',
+    '9) ACTUALIZARE_STOC: Any neighbor may set, add, or subtract food stock in Stoc_Hrana (including counting pouches/bags/cans from a photo with mention/caption). Use mod_stoc="set" for inventory totals ("mai sunt 4 plicuri", "corectează la 6 plicuri", photo stock counts) and "add"/"subtract" for adding/removing. Fill articole_stoc (or tip_hrana+cantitate) and clearly state updated numbers so the user can correct them.',
+    '10) CORECTARE_HRANIRE: When user corrects a recent feeding entry ("scuze, era pateu", "erau 2 plicuri", "am adus de acasă, nu din stoc"), set actiune_confirmata=true and return only corrected fields (tip_hrana, cantitate, sursa_plata).',
     'State: ' + JSON.stringify(snapshot)
   ].join('\n');
 }
@@ -1027,6 +1031,14 @@ function executeActionAndBuildReply_(ss, cfg, incoming, ai, esteAutorizat, lang)
         : 'Mișu este raportat prezent pe lângă bloc.';
     }
 
+    if (intent === 'ACTUALIZARE_STOC') {
+      return handleStockUpdateIntent_(ss, cfg, incoming, ai, lang);
+    }
+
+    if (intent === 'CORECTARE_HRANIRE') {
+      return handleCorrectFeedingIntent_(ss, cfg, incoming, ai, esteAutorizat, lang);
+    }
+
     if (intent === 'CERERE_POCKET') {
       return handlePocketInviteRequest_(ss, cfg, incoming, lang);
     }
@@ -1080,14 +1092,11 @@ function handleConfirmedFeeding_(ss, cfg, opts) {
   ]);
 
   // Decrement common building stock only when fed from Din_Casa
-  if (opts.paymentSource === 'Din_Casa' && (opts.foodType === 'Plicuri' || opts.foodType === 'Bobite_Kg')) {
-    let delta = -Math.abs(opts.quantity);
-    if (opts.foodType === 'Bobite_Kg') {
-      // Treat >= 10 as grams, 1..9 as meal portions (~80g each), < 1 as direct kg
-      const q = Math.abs(opts.quantity);
-      delta = q >= 10 ? -(q / 1000) : (q >= 1 ? -(q * 0.08) : -q);
+  if (opts.paymentSource === 'Din_Casa') {
+    const stockDelta = computeStockFeedingDelta_(ss, opts.foodType, opts.quantity);
+    if (stockDelta < 0) {
+      adjustStock_(ss, opts.foodType, stockDelta, opts.senderName);
     }
-    adjustStock_(ss, opts.foodType, delta, opts.senderName);
   }
 
   // Feeding resumes presence automatically if Mișu was marked away
@@ -1235,9 +1244,21 @@ function checkOffVetTreatment_(ss, treatmentName, adminName, notes) {
   return true;
 }
 
+function computeStockFeedingDelta_(ss, foodType, quantity) {
+  const isDefaultTracked = foodType === 'Plicuri' || foodType === 'Bobite_Kg';
+  const isOptionalTracked = (foodType === 'Pateu' || foodType === 'Conserva') && getStockMap_(ss)[foodType] !== undefined;
+  if (!isDefaultTracked && !isOptionalTracked) return 0;
+  const q = Math.abs(toNumber_(quantity, 1) || 1);
+  if (foodType === 'Bobite_Kg') {
+    // Treat >= 10 as grams, 1..9 as meal portions (~80g each), < 1 as direct kg
+    return q >= 10 ? -(q / 1000) : (q >= 1 ? -(q * 0.08) : -q);
+  }
+  return -q;
+}
+
 function adjustStock_(ss, element, delta, updatedBy) {
   const stocSheet = ss.getSheetByName(SHEET_TABS.STOC);
-  if (!stocSheet) return;
+  if (!stocSheet) return null;
   const data = stocSheet.getDataRange().getValues();
   for (let r = 1; r < data.length; r++) {
     if (String(data[r][0]) === element) {
@@ -1249,6 +1270,147 @@ function adjustStock_(ss, element, delta, updatedBy) {
     }
   }
   return null;
+}
+
+function setOrAdjustStock_(ss, element, quantity, mod, updatedBy) {
+  const stocSheet = ss.getSheetByName(SHEET_TABS.STOC);
+  if (!stocSheet) return null;
+  const cleanQty = Math.max(0, Math.round(toNumber_(quantity, 0) * 100) / 100);
+  const normMod = String(mod || 'set').toLowerCase().trim();
+
+  if (normMod === 'add') {
+    const updated = adjustStock_(ss, element, cleanQty, updatedBy);
+    if (updated !== null) return updated;
+  } else if (normMod === 'subtract' || normMod === 'remove') {
+    const updated = adjustStock_(ss, element, -cleanQty, updatedBy);
+    if (updated !== null) return updated;
+  } else {
+    const data = stocSheet.getDataRange().getValues();
+    for (let r = 1; r < data.length; r++) {
+      if (String(data[r][0]) === element) {
+        stocSheet.getRange(r + 1, 2).setValue(cleanQty);
+        stocSheet.getRange(r + 1, 5, 1, 2).setValues([[new Date(), updatedBy || 'Bot']]);
+        return cleanQty;
+      }
+    }
+  }
+
+  // Create row on demand when neighbors explicitly stock Pateu / Conserva
+  if (element === 'Pateu' || element === 'Conserva' || element === 'Plicuri' || element === 'Bobite_Kg') {
+    const initialVal = normMod === 'subtract' || normMod === 'remove' ? 0 : cleanQty;
+    const unit = element === 'Bobite_Kg' ? 'kg' : 'buc';
+    const threshold = element === 'Bobite_Kg' ? 1 : 2;
+    stocSheet.appendRow([element, initialVal, unit, threshold, new Date(), updatedBy || 'Bot']);
+    return initialVal;
+  }
+  return null;
+}
+
+function handleStockUpdateIntent_(ss, cfg, incoming, ai, lang) {
+  const rawItems = Array.isArray(ai.articole_stoc) && ai.articole_stoc.length > 0
+    ? ai.articole_stoc
+    : [{ tip_hrana: ai.tip_hrana, cantitate: ai.cantitate, mod_stoc: ai.mod_stoc || 'set' }];
+
+  const updates = [];
+  for (let i = 0; i < rawItems.length; i++) {
+    const item = rawItems[i] || {};
+    const qtyRaw = item.cantitate;
+    if (qtyRaw === undefined || qtyRaw === null || qtyRaw === '' || isNaN(Number(qtyRaw))) continue;
+    const food = normalizeFoodType_(item.tip_hrana);
+    if (food !== 'Plicuri' && food !== 'Bobite_Kg' && food !== 'Pateu' && food !== 'Conserva') continue;
+    const mod = item.mod_stoc || ai.mod_stoc || 'set';
+    const nextVal = setOrAdjustStock_(ss, food, Number(qtyRaw), mod, incoming.senderName);
+    if (nextVal !== null) {
+      updates.push(`${food}: ${nextVal}`);
+    }
+  }
+
+  if (updates.length === 0) {
+    const stock = getStockMap_(ss);
+    const curStr = Object.keys(stock).map(function(k) { return k + ': ' + stock[k]; }).join(', ');
+    return lang === 'en'
+      ? `Current stock: ${curStr}. Tell me the exact item and quantity to update (e.g. "6 pouches" or "1.5 kg kibble").`
+      : `Stoc curent: ${curStr}. Spune-mi produsul și cantitatea exactă ca să actualizez (ex. „6 plicuri” sau „1.5 kg bobițe”).`;
+  }
+
+  const lowStockNote = getLowStockWarning_(ss, cfg, lang);
+  const updatedList = updates.join(', ');
+  let reply = lang === 'en'
+    ? `Updated Stoc_Hrana (${updatedList}). Let me know if anything needs correcting!`
+    : `Am actualizat Stoc_Hrana (${updatedList}). Spune-mi dacă trebuie corectat ceva!`;
+  if (lowStockNote) {
+    reply += ' ' + lowStockNote;
+  }
+  return reply;
+}
+
+function handleCorrectFeedingIntent_(ss, cfg, incoming, ai, esteAutorizat, lang) {
+  const hrSheet = ss.getSheetByName(SHEET_TABS.HRANIRE);
+  if (!hrSheet || hrSheet.getLastRow() <= 1) {
+    return lang === 'en' ? 'There is no recent feeding entry to correct.' : 'Nu am găsit nicio hrănire recentă de corectat.';
+  }
+
+  const data = hrSheet.getDataRange().getValues();
+  const maskedUid = maskUserId_(incoming.senderId);
+  const nowMs = new Date().getTime();
+  const maxAgeMs = (esteAutorizat ? 24 : 2) * 3600000;
+
+  let targetIdx = -1;
+  for (let r = data.length - 1; r >= 1; r--) {
+    const rowDate = parseDate_(data[r][0]);
+    if (!rowDate || (nowMs - rowDate.getTime()) > maxAgeMs) break;
+    if (esteAutorizat || String(data[r][1]) === maskedUid) {
+      targetIdx = r;
+      break;
+    }
+  }
+
+  if (targetIdx === -1) {
+    return lang === 'en'
+      ? 'I could only find older entries; only your recent feedings (last 2h) can be corrected from chat.'
+      : 'Nu am găsit o hrănire recentă a ta (din ultimele 2 ore) pe care să o corectez din chat.';
+  }
+
+  const oldFood = String(data[targetIdx][3] || 'Altceva');
+  const oldQty = toNumber_(data[targetIdx][4], 1) || 1;
+  const oldSource = String(data[targetIdx][5] || 'Bani_Proprii');
+
+  const newFood = ai.tip_hrana ? normalizeFoodType_(ai.tip_hrana) : oldFood;
+  const newQty = ai.cantitate !== undefined && ai.cantitate !== null && ai.cantitate !== '' && toNumber_(ai.cantitate, 0) > 0
+    ? toNumber_(ai.cantitate, oldQty)
+    : oldQty;
+
+  let newSource = oldSource;
+  if (ai.sursa_plata) {
+    const parsedSrc = normalizePaymentSource_(ai.sursa_plata);
+    if (parsedSrc === 'Din_Casa' && !hasExplicitSharedStockMention_(incoming.text) && oldSource !== 'Din_Casa') {
+      newSource = 'Bani_Proprii';
+    } else {
+      newSource = parsedSrc;
+    }
+  } else if (hasExplicitSharedStockMention_(incoming.text)) {
+    newSource = 'Din_Casa';
+  } else if (/\b(de\s+acasa|banii\s+mei|bani\s+proprii|nu\s+din\s+stoc)\b/i.test(stripDiacritics_(incoming.text))) {
+    newSource = 'Bani_Proprii';
+  }
+
+  // Revert previous stock deduction if old entry used Din_Casa
+  if (oldSource === 'Din_Casa') {
+    const revertDelta = -computeStockFeedingDelta_(ss, oldFood, oldQty);
+    if (revertDelta > 0) adjustStock_(ss, oldFood, revertDelta, incoming.senderName);
+  }
+
+  hrSheet.getRange(targetIdx + 1, 4, 1, 3).setValues([[newFood, newQty, newSource]]);
+
+  // Apply new stock deduction if corrected entry uses Din_Casa
+  if (newSource === 'Din_Casa') {
+    const applyDelta = computeStockFeedingDelta_(ss, newFood, newQty);
+    if (applyDelta < 0) adjustStock_(ss, newFood, applyDelta, incoming.senderName);
+  }
+
+  return lang === 'en'
+    ? `Corrected feeding entry: ${newFood} x${newQty} (${newSource}).`
+    : `Am corectat hrănirea: ${newFood} x${newQty} (${newSource}).`;
 }
 
 function checkAndIncrementDailyLimit_(ss, senderId, senderName, cfg) {
@@ -1958,6 +2120,8 @@ function getAdaptiveReplyBudget_(cfg, intent, isGroup) {
     normIntent === 'DONATIE' ||
     normIntent === 'CONFIRMARE_DONATIE' ||
     normIntent === 'CERERE_POCKET' ||
+    normIntent === 'ACTUALIZARE_STOC' ||
+    normIntent === 'CORECTARE_HRANIRE' ||
     normIntent === 'VIZITA_VET' ||
     normIntent === 'TRATAMENT_VET' ||
     normIntent === 'CUMPARATURA'

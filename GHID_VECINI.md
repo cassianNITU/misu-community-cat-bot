@@ -32,6 +32,10 @@ Mișu înregistrează o masă **doar când confirmi clar că i-ai dat deja** (nu
 - **Din stocul comun al lui Mișu (`Din_Casa`):**
   - *„Mișu, i-am dat un plic din stoc.”* / *„Mișu, i-am pus bobițe din cutia de pe scară.”*
   > Când menționezi explicit stocul comun (`din stoc`, `de pe scară`, `din cutia comună`), scade automat din tab-ul `Stoc_Hrana` (pentru `Plicuri` și `Bobite_Kg`; `Pateu` și `Conserva` se notează distinct fără să atingă stocul de plicuri).
+- **Actualizare stoc & Corectare din chat (oricine poate face asta, inclusiv cu poză!):**
+  - *„Mișu, am pus 5 plicuri în stoc.”* / *„Mișu, în cutie mai sunt 4 plicuri și 1.5 kg bobițe.”*
+  - **Cu poză:** trimite poza cutiei cu hrană și scrie *„Mișu, actualizează stocul din poză”* — botul numără și îți spune ce a salvat.
+  - **Dacă greșește ceva:** dă-i **Reply** (sau menționează-l) și corectează direct: *„Corectează, sunt 6 plicuri, nu 5”* sau *„Scuze, mai devreme era pateu de acasă, nu plic din stoc”*.
 - **Întrebări (nu loghează o masă nouă):**
   - *„Mișu, a mâncat azi?”* / *„Când a primit ultima dată papă?”*
 - **Protecție anti-duplicat (15 minute):**

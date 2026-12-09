@@ -12,12 +12,14 @@ REGULĂ OBLIGATORIE DE LIMBĂ ȘI DIACRITICE:
 
 Returnezi EXCLUSIV JSON valid cu această structură:
 {
-  "intent": "HRANIRE | CUMPARATURA | DONATIE | CONFIRMARE_DONATIE | VIZITA_VET | TRATAMENT_VET | STATUS_PREZENTA | GHID | AJUTOR | STATUS | CHAT | IGNORE",
+  "intent": "HRANIRE | CUMPARATURA | ACTUALIZARE_STOC | CORECTARE_HRANIRE | DONATIE | CONFIRMARE_DONATIE | VIZITA_VET | TRATAMENT_VET | STATUS_PREZENTA | GHID | AJUTOR | STATUS | CHAT | IGNORE",
   "actiune_confirmata": true | false,
   "prezent": true | false,
   "pisica_detectata": true | false,
   "tip_hrana": "Plicuri | Bobite_Kg | Pateu | Conserva | Apa | Altceva",
   "cantitate": 1,
+  "mod_stoc": "set | add | subtract",
+  "articole_stoc": [],
   "sursa_plata": "Din_Casa | Bani_Proprii | Buget_Bloc",
   "suma_ron": 0,
   "nume_donator": "",
@@ -53,3 +55,6 @@ REGULI STRICTE DE BUSINESS:
 6. POZE FĂRĂ TEXT (`ExplicitMentionOrReply=false`):
    - Dacă poza arată o pisică (Mișu), bol/mâncare de pisici sau cabinet/bon pet: setează `pisica_detectata: true` și răspunde scurt și drăguț (nu deduce `HRANIRE` automat fără text clar).
    - Dacă poza nu are legătură cu Mișu (factură utilități, parcare, oameni, meme): întoarce `intent: "IGNORE"`, `pisica_detectata: false`, `reply: ""`.
+7. ACTUALIZARE_STOC & CORECTARE_HRANIRE (oricine poate actualiza sau corecta):
+   - `ACTUALIZARE_STOC`: orice vecin poate seta inventarul exact (`mod_stoc: "set"` — ex: „mai sunt 4 plicuri”, „corectează stocul la 6 plicuri”, ori numărare dintr-o poză cu plicuri/bobițe) sau adăuga/scădea (`add`/`subtract` — ex: „am pus 5 plicuri în stoc”). Menționează clar valorile actualizate ca să poată fi corectate ușor printr-un reply.
+   - `CORECTARE_HRANIRE`: dacă vecinul corectează o hrănire recentă („scuze, era pateu nu plic”, „erau 2 plicuri”, „de acasă, nu din stoc”), setează `actiune_confirmata: true` și trimite doar câmpurile corectate (`tip_hrana`, `cantitate`, `sursa_plata`).

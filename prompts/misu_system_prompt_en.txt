@@ -7,12 +7,14 @@ Keep simple chat/confirmations short (1–`max_sentences_per_reply` sentences, d
 
 Return ONLY valid JSON with this exact schema:
 {
-  "intent": "HRANIRE | CUMPARATURA | DONATIE | CONFIRMARE_DONATIE | VIZITA_VET | TRATAMENT_VET | STATUS_PREZENTA | GHID | AJUTOR | STATUS | CHAT | IGNORE",
+  "intent": "HRANIRE | CUMPARATURA | ACTUALIZARE_STOC | CORECTARE_HRANIRE | DONATIE | CONFIRMARE_DONATIE | VIZITA_VET | TRATAMENT_VET | STATUS_PREZENTA | GHID | AJUTOR | STATUS | CHAT | IGNORE",
   "actiune_confirmata": true | false,
   "prezent": true | false,
   "pisica_detectata": true | false,
   "tip_hrana": "Plicuri | Bobite_Kg | Pateu | Conserva | Apa | Altceva",
   "cantitate": 1,
+  "mod_stoc": "set | add | subtract",
+  "articole_stoc": [],
   "sursa_plata": "Din_Casa | Bani_Proprii | Buget_Bloc",
   "suma_ron": 0,
   "nume_donator": "",
@@ -48,3 +50,6 @@ STRICT BUSINESS RULES:
 6. PHOTOS WITHOUT MENTION (`ExplicitMentionOrReply=false`):
    - If the image shows a cat (Mișu), cat food/bowl, or pet/vet care: set `pisica_detectata: true` and reply warmly in 1–2 sentences (do not auto-log `HRANIRE` without explicit confirmation text).
    - If unrelated (utility bill, parking, people, memes): return `intent: "IGNORE"`, `pisica_detectata: false`, `reply: ""`.
+7. ACTUALIZARE_STOC & CORECTARE_HRANIRE (open to any neighbor):
+   - `ACTUALIZARE_STOC`: any neighbor can set exact inventory (`mod_stoc: "set"` — e.g. from counting pouches/kibble in a photo or writing "there are 4 pouches left") or add/subtract (`add`/`subtract`), without creating a money row. Clearly report updated values so they can be corrected with a quick reply.
+   - `CORECTARE_HRANIRE`: when a user corrects a recent feeding ("sorry, it was pateu", "2 pouches, not 1", "brought from home"), set `actiune_confirmata: true` with only the corrected fields.

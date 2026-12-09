@@ -28,6 +28,9 @@ In the building group, Mișu stays quiet during normal neighbor conversations. T
 Mișu only logs a meal when you **confirm it already happened** (not on questions).
 - **Brought from home / personal (`Bani_Proprii` — default):** *"Mișu, i-am dat pateu"* / *"Mișu, I gave him a pouch from home"* — when shared stock isn't mentioned, Mișu assumes you brought it from home and leaves `Stoc_Hrana` and the piggy bank untouched.
 - **From Mișu's shared stock (`Din_Casa`):** *"Mișu, i-am dat un plic din stoc"* / *"Mișu, I gave him kibble from shared stock"* — explicitly mentioning stock (`din stoc`, `shared stock`) decrements `Stoc_Hrana` (`Pateu` and `Conserva` are logged distinctly without touching `Plicuri` stock).
+- **Stock Updates & Chat Corrections (anyone, including from photos):**
+  - *"Mișu, am pus 5 plicuri în stoc"* / *"Mișu, mai sunt 4 plicuri"* — or attach a photo (*"Mișu, actualizează stocul"*) and Mișu counts and updates `Stoc_Hrana`.
+  - To fix a number or a recent feeding, reply: *"Nu sunt 5, corectează la 6 plicuri"* or *"Scuze, era pateu de acasă"*.
 - **Questions:** *"Mișu, a mâncat azi?"* / *"Did Mișu eat today?"* (only checks the log).
 - **15-minute anti-duplicate:** if someone already fed him within the last 15 minutes, Mișu tells you who fed him so he doesn't get double-fed by mistake.
 

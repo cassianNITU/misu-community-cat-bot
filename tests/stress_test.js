@@ -1103,8 +1103,75 @@ runTest('23. Pateu/Conserva separation & default brought-from-home (Bani_Proprii
   assert(env.ctx.getStockMap_(env.ss).Plicuri === 9, 'Explicit din stoc must decrement Plicuri 10 -> 9');
 });
 
+runTest('24. Chat & photo stock updates (anyone) + live corrections for stock & recent feeding', () => {
+  const env = createGasEnv();
+  env.ctx.setupSheets();
+
+  // 1) Any non-treasurer neighbor sends a stock photo with mention -> sets multiple stock rows cleanly, 0 money entries
+  env.setGeminiResponder(() => ({
+    intent: 'ACTUALIZARE_STOC',
+    actiune_confirmata: true,
+    articole_stoc: [
+      { tip_hrana: 'Plicuri', cantitate: 5, mod_stoc: 'set' },
+      { tip_hrana: 'Bobite_Kg', cantitate: 1.5, mod_stoc: 'set' },
+      { tip_hrana: 'Pateu', cantitate: 3, mod_stoc: 'set' }
+    ],
+    reply: 'Am numărat din poză!'
+  }));
+  const photoStock = env.post({
+    text: 'Mișu, actualizează stocul din poză',
+    imageBase64: 'ZmFrZS1zdG9jay1pbWc=',
+    senderId: '0733333333',
+    senderName: 'Irina',
+    isGroup: true
+  });
+  assert(photoStock.ok === true && photoStock.reply.includes('Plicuri: 5') && photoStock.reply.includes('Pateu: 3'), 'Photo stock update reply must list updated values: ' + photoStock.reply);
+  assert(env.ss.getSheetByName('Donatii_Bani').getLastRow() === 1, 'ACTUALIZARE_STOC must not create money rows in Donatii_Bani');
+  const stock1 = env.ctx.getStockMap_(env.ss);
+  assert(stock1.Plicuri === 5 && stock1.Bobite_Kg === 1.5 && stock1.Pateu === 3, 'All 3 items including Pateu must be set in Stoc_Hrana');
+
+  // 2) Same neighbor corrects the count via reply -> overrides Plicuri 5 -> 6!
+  env.setGeminiResponder(() => ({
+    intent: 'ACTUALIZARE_STOC',
+    actiune_confirmata: true,
+    tip_hrana: 'Plicuri',
+    cantitate: 6,
+    mod_stoc: 'set',
+    reply: 'Corectat!'
+  }));
+  const corrStock = env.post({
+    text: 'Nu sunt 5, corectează la 6 plicuri',
+    senderId: '0733333333',
+    senderName: 'Irina',
+    isGroup: true,
+    isReplyToBot: true
+  });
+  assert(corrStock.ok === true && env.ctx.getStockMap_(env.ss).Plicuri === 6, 'Reply correction must update Plicuri to 6');
+
+  // 3) Feeding Pateu from shared stock ("din stoc") decrements Pateu row (3 -> 2), then user corrects ("era conservă de acasă")!
+  env.setGeminiResponder(() => ({
+    intent: 'HRANIRE', actiune_confirmata: true, tip_hrana: 'Pateu', cantitate: 1, sursa_plata: 'Din_Casa', reply: 'Notat!'
+  }));
+  env.post({ text: 'Mișu, i-am dat 1 pateu din stoc', senderId: '0733333333', senderName: 'Irina', isGroup: true });
+  assert(env.ctx.getStockMap_(env.ss).Pateu === 2, 'Tracked Pateu fed din stoc must decrement 3 -> 2');
+
+  // Other unauthorized neighbor cannot overwrite Irina's feeding
+  env.setGeminiResponder(() => ({
+    intent: 'CORECTARE_HRANIRE', actiune_confirmata: true, tip_hrana: 'Conserva', sursa_plata: 'Bani_Proprii', reply: 'Ok'
+  }));
+  const wrongCorr = env.post({ text: 'Mișu, modifică hrănirea Irinei', senderId: '0799998888', senderName: 'AltVecin', isGroup: true });
+  assert(wrongCorr.reply.includes('ultimele 2 ore'), 'Other neighbor must not edit Irina row: ' + wrongCorr.reply);
+
+  // Irina corrects her own feeding ("scuze, era conservă adusă de acasă") -> reverts Pateu 2 -> 3 & updates row!
+  const irinaCorr = env.post({ text: 'Scuze, era conservă adusă de acasă, nu din stoc', senderId: '0733333333', senderName: 'Irina', isGroup: true, isReplyToBot: true });
+  assert(irinaCorr.reply.includes('Conserva') && irinaCorr.reply.includes('Bani_Proprii'), 'Correction reply must confirm Conserva + Bani_Proprii: ' + irinaCorr.reply);
+  assert(env.ctx.getStockMap_(env.ss).Pateu === 3, 'Correction must revert previous Pateu stock deduction 2 -> 3');
+  const lastFeedRow = env.ss.getSheetByName('Jurnal_Hranire').getDataRange().getValues()[1];
+  assert(lastFeedRow[3] === 'Conserva' && lastFeedRow[5] === 'Bani_Proprii', 'Jurnal_Hranire row must be updated in place');
+});
+
 if (failures.length > 0) {
   console.error('\nTOTAL FAILURES:', failures.length);
   process.exit(1);
 }
-console.log('\nALL 23 STRESS TEST SUITES PASSED!');
+console.log('\nALL 24 STRESS TEST SUITES PASSED!');
