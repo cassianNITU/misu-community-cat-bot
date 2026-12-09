@@ -317,7 +317,7 @@ runTest('1. setupSheets initializes 7 tabs idempotently (no Donatii_Bani)', () =
   assert(env.ss.getSheetByName('Donatii_Bani') === null, 'Donatii_Bani tab must not be created');
   assert(env.ss.getSheetByName('Stoc_Hrana').getLastRow() === 3, 'Stoc_Hrana should have header + 2 rows');
   assert(env.ss.getSheetByName('Jurnal_Hranire').getRange(1, 6, 1, 1).getValues()[0][0] === 'Sursa_Hrana', 'Jurnal_Hranire col 6 header must be Sursa_Hrana');
-  assert(env.ss.getSheetByName('Config').getLastRow() === 30, 'Config should have header + 29 keys, got ' + env.ss.getSheetByName('Config').getLastRow());
+  assert(env.ss.getSheetByName('Config').getLastRow() === 31, 'Config should have header + 30 keys, got ' + env.ss.getSheetByName('Config').getLastRow());
 });
 
 runTest('2. 0-token group noise flood (500 messages without mention -> 0 Gemini calls)', () => {
@@ -496,7 +496,7 @@ runTest('10. Proactive group alerts: quiet hours, min hours, daily cap, & feedin
     senderId: '0711111111', senderName: 'Ana', foodType: 'Plicuri', quantity: 1, paymentSource: 'Din_Casa', channel: 'Chat'
   });
 
-  // +6h (18:00) -> nothing to announce (watchdog threshold is 14h)
+  // +6h (18:00) -> nothing to announce (watchdog threshold is 12h)
   env.advanceHours(6);
   let res = env.ctx.verificaSiAnuntaPeGrup();
   assert(res.sent === false && res.reason === 'nothing_to_announce', '6h since meal should not trigger watchdog');
@@ -509,7 +509,7 @@ runTest('10. Proactive group alerts: quiet hours, min hours, daily cap, & feedin
   // 08:05 next day (~20h since 12:00 meal) -> watchdog fires ONCE per episode!
   env.setNow('2026-12-09T08:05:00');
   res = env.ctx.verificaSiAnuntaPeGrup();
-  assert(res.sent === true && res.message.includes('plecat la plimbare'), 'Watchdog should alert after >=14h: ' + res.message);
+  assert(res.sent === true && res.message.includes('plecat la plimbare'), 'Watchdog should alert after >=12h: ' + res.message);
 
   // +2h (10:05) -> blocked by Min_Ore_Intre_Proactive=6
   env.setNow('2026-12-09T10:05:00');
@@ -1177,8 +1177,55 @@ runTest('26. Pull-based proactive_poll over HTTPS webhook (0 tokens, no outbound
   assert(poll2.ok === true && poll2.sent === false && poll2.reason === 'min_ore_intre_proactive_not_elapsed', 'Subsequent poll must honor min_ore_intre_proactive');
 });
 
+runTest('27. Two-meals/day optimization: 12h evening watchdog before 22:00, Mese azi X/2, 3/2 notice & Config helper', () => {
+  const env = createGasEnv({ startTime: '2026-12-09T08:30:00' });
+  env.ctx.setupSheets();
+
+  // Breakfast at 08:30 -> 12h later is 20:30 (BEFORE 22:00 quiet hours -> evening missed meal caught in time!)
+  env.setGeminiResponder(() => ({
+    intent: 'HRANIRE', actiune_confirmata: true, tip_hrana: 'Plicuri', cantitate: 1, sursa_plata: 'Bani_Proprii', reply: 'Mulțumesc pentru micul dejun!'
+  }));
+  const m1 = env.post({ text: 'Mișu, i-am dat un plic acum dimineață', senderId: '0711111111', senderName: 'Ana', isGroup: true });
+  assert(m1.ok === true, 'Breakfast logged');
+
+  env.setNow('2026-12-09T20:35:00');
+  const dinnerAlert = env.ctx.verificaSiAnuntaPeGrup();
+  assert(dinnerAlert.sent === true && dinnerAlert.message.includes('12 ore'), '12h watchdog must fire at 20:35 before 22:00 quiet hours: ' + dinnerAlert.message);
+
+  // Dinner at 20:40 -> reply notes 2/2 and quick status shows Mese azi: 2/2
+  env.setNow('2026-12-09T20:40:00');
+  env.setGeminiResponder(() => ({
+    intent: 'HRANIRE', actiune_confirmata: true, tip_hrana: 'Plicuri', cantitate: 1, sursa_plata: 'Bani_Proprii', reply: 'Miau, bună cina!'
+  }));
+  const m2 = env.post({ text: 'Mișu, i-am dat cina acum', senderId: '0722222222', senderName: 'Vlad', isGroup: true });
+  assert(m2.reply.includes('2/2'), 'Second feeding should show 2/2 progress: ' + m2.reply);
+
+  const st = env.post({ text: 'Mișu status', senderId: '0733333333', senderName: 'Maria', isGroup: true });
+  assert(st.reply.includes('Mese azi: 2/2'), 'Quick status must show Mese azi: 2/2: ' + st.reply);
+
+  // 3rd meal same day (after 20m) -> logged, but includes 3/2 gentle over-meal notice
+  env.advanceMinutes(25);
+  env.setGeminiResponder(() => ({
+    intent: 'HRANIRE', actiune_confirmata: true, tip_hrana: 'Pateu', cantitate: 1, sursa_plata: 'Bani_Proprii', reply: 'Bun pateul!'
+  }));
+  const m3 = env.post({ text: 'Mișu, i-am mai dat un pateu', senderId: '0733333333', senderName: 'Maria', isGroup: true });
+  assert(m3.reply.includes('3/2'), 'Third meal on same day must include 3/2 notice: ' + m3.reply);
+
+  // Legacy Config migration helper updates Ore_Alerta_Nehranit 14 -> 12 & preserves/sets Mese_Recomandate_Zi = 2
+  const cfgSheet = env.ss.getSheetByName('Config');
+  const cfgRows = cfgSheet.getDataRange().getValues();
+  for (let r = cfgRows.length - 1; r >= 1; r--) {
+    if (cfgRows[r][0] === 'Ore_Alerta_Nehranit') cfgSheet.getRange(r + 1, 2).setValue(14);
+    if (cfgRows[r][0] === 'Mese_Recomandate_Zi') cfgSheet.deleteRow(r + 1);
+  }
+  const opt = env.ctx.applyTwoMealsOptimization();
+  assert(opt.ok === true && opt.ore_alerta_nehranit === 12 && opt.mese_recomandate_zi === 2 && opt.addedTargetMealsRow === true, 'applyTwoMealsOptimization must update live Config');
+  const updatedCfg = env.ctx.loadConfig_(env.ss);
+  assert(Number(updatedCfg.ore_alerta_nehranit) === 12 && Number(updatedCfg.mese_recomandate_zi) === 2, 'Reloaded config must reflect 12h & 2/day');
+});
+
 if (failures.length > 0) {
   console.error('\nTOTAL FAILURES:', failures.length);
   process.exit(1);
 }
-console.log('\nALL 26 STRESS TEST SUITES PASSED!');
+console.log('\nALL 27 STRESS TEST SUITES PASSED!');

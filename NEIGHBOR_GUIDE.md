@@ -44,7 +44,7 @@ Mișu only logs a meal when you **confirm it already happened** (not on question
 Mișu's live status (`🟢 Prezent la scară` / `🚶 Plecat la plimbare`, timestamp, and reporter) updates automatically in **row 3 of `Despre_Misu`** (first tab in Google Sheets) and in chat.
 
 **Why keeping his location status updated matters:**
-1. **Prevents false group alarms:** otherwise, after **14 hours** without a logged meal, the bot assumes he wasn't fed and alerts the group unnecessarily.
+1. **Prevents false group alarms:** otherwise, after **12 hours** without a logged meal, the bot assumes he wasn't fed and alerts the group unnecessarily.
 2. **Pauses treatment reminders temporarily:** while `Plecat`, active dose reminders also pause cleanly until he returns.
 3. **Peace of mind & safety:** everyone can see at a glance that a neighbor noticed him wandering (and if he stays away **≥ 24h**, the bot checks in once a day to make sure someone has spotted him).
 
@@ -69,7 +69,7 @@ In addition to replying to messages, Mișu can post automatic group reminders wh
 - **Anti-spam cap:** At most **2 proactive alerts per day**, spaced at least **6 hours** apart.
 
 **What triggers an alert:**
-1. **Long gap without a meal (`≥ 14 hours`) & 24h away check-in:** If 14 hours pass without a confirmed feeding, Mișu asks **once** whether anyone has seen him *(paused while marked **Plecat** / away, with at most one gentle daily check-in if he stays away ≥ 24h)*.
+1. **Long gap without a meal (`≥ 12 hours`) & 24h away check-in:** Mișu is optimized for **2 meals/day** (morning & evening). If **12 hours** pass without a confirmed feeding (ensuring a missed dinner alerts before `22:00` quiet hours), Mișu asks **once** whether anyone has seen him *(paused while marked **Plecat** / away, with at most one gentle daily check-in if away ≥ 24h)*. The bot also tracks today's meal progress (`X/2`) and gently notes if a 3rd+ meal is logged the same day.
 2. **Low food stock:** Alerts when shared stock drops to **≤ 5 pouches** or **≤ 1 kg kibble** *(also appends a brief note after a `Din_Casa` feeding)*.
 3. **Upcoming vet visits:** Reminds starting **2 days before** (and up to 2 days past) while status is `Programata`.
 4. **Upcoming & active treatments:** alerts `1–2` days before a scheduled treatment starts and reminds when doses are due (`Zilnic`, `la 12h`, etc.) through `Data_Sfarsit` *(paused while marked **Plecat**, and stopped once marked `Finalizat`)*.

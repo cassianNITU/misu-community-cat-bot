@@ -31,7 +31,8 @@ Poți crea toate tab-urile automat rulând funcția `setupSheets()` din `Code.gs
 | `Max_Proactive_Grup_Zi` | `2` | Maxim alerte proactive pe grup pe zi |
 | `Min_Ore_Intre_Proactive` | `6` | Minim ore între două alerte proactive |
 | `Ore_Liniste_Grup` | `22-08` | Interval orar de liniște (fără mesaje proactive) |
-| `Ore_Alerta_Nehranit` | `14` | Ore fără hrănire confirmată înainte de alertă watchdog pe grup |
+| `Ore_Alerta_Nehranit` | `12` | Ore fără hrănire confirmată înainte de alertă watchdog pe grup (optim pentru 2 mese/zi) |
+| `Mese_Recomandate_Zi` | `2` | Număr țintă de mese pe zi pentru Mișu (`Mese azi: X/2`) |
 | `Comenteaza_La_Poze_Grup` | `TRUE` | Comentează pe grup și la poze fără text dacă apare pisica/hrana |
 | `Max_Poze_Grup_Zi` | `6` | Maxim comentarii la poze fără menționare pe zi |
 | `Cooldown_Poze_Min` | `10` | Cooldown (minute) între comentarii la poze fără menționare |

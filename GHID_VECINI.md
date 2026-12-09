@@ -58,7 +58,7 @@ Mișu înregistrează o masă **doar când confirmi clar că i-ai dat deja** (nu
 Fiind pisoi comunitar, Mișu mai pleacă prin cartier. Starea lui (`🟢 Prezent la scară` / `🚶 Plecat la plimbare`, ora și cine a raportat) apare **live** atât în capul primului tab **`Despre_Misu` (rândul 3)** din Google Sheet, cât și în chat.
 
 **De ce e important să anunți când pleacă sau se întoarce:**
-1. **Evităm alertele false pe grup:** altfel, după **14 ore** fără masă confirmată, botul crede că a rămas nemâncat și trimite alarmă inutilă pe grup.
+1. **Evităm alertele false pe grup:** altfel, după **12 ore** fără masă confirmată, botul crede că a rămas nemâncat și trimite alarmă inutilă pe grup.
 2. **Pauză inteligentă și la tratamente:** cât timp e `Plecat`, oprește temporar și reminderele de tratament până revine la scară.
 3. **Liniștea vecinilor și siguranța lui:** toată lumea vede imediat dacă e plecat în cartier (nu ne panicăm degeaba), iar dacă lipsește **≥ 24 de ore**, botul întreabă o dată pe zi pe grup dacă l-a văzut cineva ca să fim siguri că e bine.
 
@@ -91,7 +91,7 @@ Pe lângă răspunsurile la mesaje, Mișu poate trimite automat alerte pe grup c
 - **Limită anti-spam:** Maxim **2 anunțuri proactive pe zi** și cel puțin **6 ore** între două alerte.
 
 **Ce monitorizează și când anunță:**
-1. **Pauză lungă fără masă (`≥ 14 ore`) & verificare la `24h` de `Plecat`:** Dacă au trecut 14 ore de la ultima hrănire confirmată, întreabă **o singură dată** dacă l-a văzut cineva *(se pune automat pe pauză dacă îi spuneți că e **Plecat**, iar dacă rămâne plecat peste **24h**, face cel mult o verificare blândă pe zi în chat)*.
+1. **Pauză lungă fără masă (`≥ 12 ore`) & verificare la `24h` de `Plecat`:** Mișu mănâncă optim **2 mese/zi** (dimineața și seara). Dacă trec **12 ore** de la ultima hrănire confirmată (astfel încât masa lipsă de seară să fie semnalată înainte de ora de liniște `22:00`), întreabă **o singură dată** dacă l-a văzut cineva *(se pune automat pe pauză dacă îi spuneți că e **Plecat**, iar dacă rămâne plecat peste **24h**, face cel mult o verificare blândă pe zi în chat)*. Botul arată și contorul zilnic (`Mese azi: X/2`) și avertizează discret dacă sare de 2 mese pe zi.
 2. **Stoc mic de hrană:** Anunță când rezervele din casă ajung la **≤ 5 plicuri** sau **≤ 1 kg bobițe** *(și adaugă o notă scurtă și după ultima masă din casă)*.
 3. **Programări la veterinar:** Amintește cu **2 zile înainte** (și până la 2 zile după data programată) cât timp vizita apare `Programata`.
 4. **Tratamente programate și active:** dacă urmează să înceapă un tratament (cu `1–2` zile înainte) sau există doze scadente azi (`Zilnic`, `la 12h` etc.) până la `Data_Sfarsit`, trimite reminder automat *(pauzat cât timp e **Plecat**, și se oprește imediat când spuneți că s-a finalizat)*.

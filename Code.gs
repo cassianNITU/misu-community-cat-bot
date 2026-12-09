@@ -55,7 +55,8 @@ const DEFAULT_CONFIG = {
   max_proactive_grup_zi: 2,
   min_ore_intre_proactive: 6,
   ore_liniste_grup: '22-08',
-  ore_alerta_nehranit: 14,
+  ore_alerta_nehranit: 12,
+  mese_recomandate_zi: 2,
   comenteaza_la_poze_grup: true,
   max_poze_grup_zi: 6,
   cooldown_poze_min: 10,
@@ -606,6 +607,7 @@ function setupSheets() {
       ['Min_Ore_Intre_Proactive', DEFAULT_CONFIG.min_ore_intre_proactive, 'Minim ore între alerte proactive'],
       ['Ore_Liniste_Grup', DEFAULT_CONFIG.ore_liniste_grup, 'Interval orar fără alerte proactive (ex: 22-08)'],
       ['Ore_Alerta_Nehranit', DEFAULT_CONFIG.ore_alerta_nehranit, 'Ore fără hrănire confirmată înainte de alertă watchdog'],
+      ['Mese_Recomandate_Zi', DEFAULT_CONFIG.mese_recomandate_zi, 'Număr țintă de mese pe zi pentru Mișu (ex: 2 = dimineața și seara)'],
       ['Comenteaza_La_Poze_Grup', 'TRUE', 'Comentează pe grup la poze fără text doar dacă apare pisica/hrana'],
       ['Max_Poze_Grup_Zi', DEFAULT_CONFIG.max_poze_grup_zi, 'Maxim comentarii la poze fără menționare pe zi'],
       ['Cooldown_Poze_Min', DEFAULT_CONFIG.cooldown_poze_min, 'Cooldown (minute) între comentarii la poze fără menționare'],
@@ -795,7 +797,7 @@ function buildCompactSystemPrompt_(cfg, snapshot, incoming, lang, hasMentionOrRe
     '"motiv_vet":string,"data_vet":string,"clinica_vet":string,"status_vet":"Programata|Efectuata|Anulata",',
     '"nume_tratament":string,"actiune_tratament":"administrate|start|update|complete|cancel","doza_frecventa":string,"zile_tratament":number,"data_start_tratament":string,"data_sfarsit_tratament":string}',
     'Rules:',
-    '1) HRANIRE: set actiune_confirmata=true ONLY if user explicitly confirms Mișu was ALREADY fed (never for questions/guesses like "did he eat?").',
+    '1) HRANIRE: set actiune_confirmata=true ONLY if user explicitly confirms Mișu was ALREADY fed (never for questions/guesses like "did he eat?"). Target is 2 meals/day (see mese_azi in State).',
     '2) 2 food sources: Din_Casa (ONLY if user explicitly mentions shared stock: din stoc, din rezerva, cutia de pe scară, din casă), Bani_Proprii (DEFAULT if stock is NOT mentioned, or brought from home / de acasă / din banii mei).',
     '3) Money is managed privately inside the Revolut Group Pocket — the bot never tracks money, balances, or personal Revolut links.',
     '4) CERERE_POCKET: Use intent="CERERE_POCKET" whenever a user asks how to donate, asks about money/piggy bank/Revolut, or requests access/invite to Mișu\'s Revolut Group Pocket.',
@@ -817,12 +819,16 @@ function executeActionAndBuildReply_(ss, cfg, incoming, ai, isAdmin, lang) {
     if (intent === 'HRANIRE') {
       if (!ai.actiune_confirmata) {
         const lastFeed = getLastConfirmedFeeding_(ss);
+        const targetMeals = Math.max(1, toNumber_(cfg.mese_recomandate_zi, 2));
+        const todayCount = getTodayFeedingCount_(ss);
         if (ai.reply) return ai.reply;
         return lastFeed
           ? (lang === 'en'
-            ? `Last confirmed feeding: ${lastFeed.foodType} by ${lastFeed.user} at ${lastFeed.timeStr}.`
-            : `Ultima hrănire confirmată: ${lastFeed.foodType} de către ${lastFeed.user} la ${lastFeed.timeStr}.`)
-          : (lang === 'en' ? 'No confirmed feeding logged yet today.' : 'Nu am nicio hrănire confirmată încă azi.');
+            ? `Today: ${todayCount}/${targetMeals} meals. Last confirmed feeding: ${lastFeed.foodType} by ${lastFeed.user} at ${lastFeed.timeStr}.`
+            : `Azi: ${todayCount}/${targetMeals} mese. Ultima hrănire confirmată: ${lastFeed.foodType} de către ${lastFeed.user} la ${lastFeed.timeStr}.`)
+          : (lang === 'en'
+            ? `No confirmed feeding logged yet today (0/${targetMeals} meals).`
+            : `Nu am nicio hrănire confirmată încă azi (0/${targetMeals} mese).`);
       }
 
       let paymentSource = ai.sursa_plata
@@ -849,14 +855,25 @@ function executeActionAndBuildReply_(ss, cfg, incoming, ai, isAdmin, lang) {
       }
 
       const lowStockNote = getLowStockWarning_(ss, cfg, lang);
+      const targetMeals = Math.max(1, toNumber_(cfg.mese_recomandate_zi, 2));
+      const todayCount = feedRes.todayFeedings || getTodayFeedingCount_(ss);
+      const overMealNote = todayCount > targetMeals
+        ? (lang === 'en'
+          ? `Note: that makes ${todayCount}/${targetMeals} meals today (target is ${targetMeals}/day).`
+          : `Notă: cu aceasta sunt ${todayCount}/${targetMeals} mese azi (ținta e ${targetMeals}/zi).`)
+        : '';
+      const extraNote = [lowStockNote, overMealNote].filter(Boolean).join(' ');
       let baseReply = ai.reply || (lang === 'en' ? 'Purr! Feeding logged.' : 'Miau, mulțumesc! Am notat hrănirea.');
-      if (lowStockNote) {
-        // Reserve 1 sentence slot so critical low-stock alert is never truncated
+      if (extraNote) {
+        // Reserve 1 sentence slot so critical alert/note is never truncated
         const reducedCfg = Object.assign({}, cfg, {
           max_sentences_per_reply: Math.max(1, toNumber_(cfg.max_sentences_per_reply, 2) - 1)
         });
         baseReply = enforceReplyConstraints_(baseReply, reducedCfg, incoming.isGroup, lang);
-        return baseReply + ' ' + lowStockNote;
+        return baseReply + ' ' + extraNote;
+      }
+      if (todayCount === targetMeals && !baseReply.includes('/')) {
+        return baseReply + (lang === 'en' ? ` (${todayCount}/${targetMeals} meals today)` : ` (${todayCount}/${targetMeals} mese azi)`);
       }
       return baseReply;
     }
@@ -1037,7 +1054,12 @@ function handleConfirmedFeeding_(ss, cfg, opts) {
   setPresenceState_(true, opts.senderName, 'Hrănit', ss);
   clearWatchdogAlerted_();
 
-  return { duplicate: false, foodType: opts.foodType, paymentSource: opts.paymentSource };
+  return {
+    duplicate: false,
+    foodType: opts.foodType,
+    paymentSource: opts.paymentSource,
+    todayFeedings: getTodayFeedingCount_(ss)
+  };
 }
 
 function handlePurchase_(ss, opts) {
@@ -1457,10 +1479,14 @@ function buildStateSnapshot_(ss, cfg, isGroup) {
   const lastFeed = getLastConfirmedFeeding_(ss);
   const presence = getPresenceState_();
 
+  const targetMeals = Math.max(1, toNumber_(cfg.mese_recomandate_zi, 2));
+  const todayFeedings = getTodayFeedingCount_(ss);
+
   const snapshot = {
     prezenta: presence.state === 'Plecat'
       ? ('Plecat (' + presence.timeStr + ', raportat de ' + presence.by + ')')
       : 'Prezent',
+    mese_azi: todayFeedings + '/' + targetMeals,
     stoc_plicuri: stock.Plicuri || 0,
     stoc_bobite_kg: stock.Bobite_Kg || 0,
     sezon_special: cfg.sezon_special,
@@ -1518,7 +1544,7 @@ function collectProactiveAlerts_(ss, cfg, now) {
 
   // Feeding watchdog: alert once per feeding episode if Mișu is Present and >= Ore_Alerta_Nehranit;
   // if marked away >= 24h, run at most one gentle daily check-in in chat.
-  const maxUnfedHours = toNumber_(cfg.ore_alerta_nehranit, 14);
+  const maxUnfedHours = toNumber_(cfg.ore_alerta_nehranit, 12);
   if (isAway) {
     if (presence.ts > 0 && (now.getTime() - presence.ts) >= 24 * 3600000) {
       const lastCheckinTs = toNumber_(getProp_('PRESENCE_AWAY_CHECKIN_TS', '0'), 0);
@@ -1619,6 +1645,22 @@ function collectProactiveAlerts_(ss, cfg, now) {
   return alerts;
 }
 
+function getTodayFeedingCount_(ss) {
+  const hrSheet = ss.getSheetByName(SHEET_TABS.HRANIRE);
+  if (!hrSheet || hrSheet.getLastRow() <= 1) return 0;
+  const todayStr = formatDate_(new Date());
+  const data = hrSheet.getDataRange().getValues();
+  let count = 0;
+  for (let r = 1; r < data.length; r++) {
+    if (String(data[r][6]).toUpperCase() !== 'TRUE') continue;
+    const dt = parseDate_(data[r][0]);
+    if (dt && formatDate_(dt) === todayStr) {
+      count++;
+    }
+  }
+  return count;
+}
+
 function getLastConfirmedFeeding_(ss) {
   const hrSheet = ss.getSheetByName(SHEET_TABS.HRANIRE);
   if (!hrSheet || hrSheet.getLastRow() <= 1) return null;
@@ -1666,17 +1708,19 @@ function buildQuickStatusText_(ss, cfg, lang) {
   const stock = getStockMap_(ss);
   const lastFeed = getLastConfirmedFeeding_(ss);
   const pres = getPresenceState_();
+  const targetMeals = Math.max(1, toNumber_(cfg.mese_recomandate_zi, 2));
+  const todayCount = getTodayFeedingCount_(ss);
   if (lang === 'en') {
     const presLine = pres.state === 'Plecat'
       ? `🚶 Out wandering (${pres.timeStr}${pres.by ? ', reported by ' + pres.by : ''})`
       : `🟢 Present at the building${pres.timeStr ? ' (since ' + pres.timeStr + ')' : ''}`;
-    return `Status: ${presLine} | Stock: ${stock.Plicuri || 0} pouches, ${stock.Bobite_Kg || 0} kg kibble` +
+    return `Status: ${presLine} | Meals today: ${todayCount}/${targetMeals} | Stock: ${stock.Plicuri || 0} pouches, ${stock.Bobite_Kg || 0} kg kibble` +
       (lastFeed ? ` | Last fed: ${lastFeed.timeStr} (${lastFeed.user}).` : '.');
   }
   const presLine = pres.state === 'Plecat'
     ? `🚶 Plecat la plimbare (${pres.timeStr}${pres.by ? ', raportat de ' + pres.by : ''})`
     : `🟢 Prezent la scară${pres.timeStr ? ' (din ' + pres.timeStr + ')' : ''}`;
-  return `Status: ${presLine} | Stoc: ${stock.Plicuri || 0} plicuri, ${stock.Bobite_Kg || 0} kg bobițe` +
+  return `Status: ${presLine} | Mese azi: ${todayCount}/${targetMeals} | Stoc: ${stock.Plicuri || 0} plicuri, ${stock.Bobite_Kg || 0} kg bobițe` +
     (lastFeed ? ` | Ultima masă: ${lastFeed.timeStr} (${lastFeed.user}).` : '.');
 }
 
@@ -1740,6 +1784,41 @@ function syncLivePresenceBanner() {
   const pres = getPresenceState_();
   const updated = syncPresenceToDespreMisu_(ss, pres);
   return { ok: updated, state: pres.state, timeStr: pres.timeStr, by: pres.by };
+}
+
+/**
+ * Updates the live Config sheet for a 2-meals/day schedule:
+ * sets `Ore_Alerta_Nehranit = 12` (so evening missed meals alert before 22:00 quiet hours)
+ * and ensures `Mese_Recomandate_Zi = 2`.
+ */
+function applyTwoMealsOptimization() {
+  const ss = getSpreadsheet_();
+  const cfgSheet = ss.getSheetByName(SHEET_TABS.CONFIG);
+  if (!cfgSheet) return { ok: false, reason: 'missing_config_sheet' };
+
+  const data = cfgSheet.getDataRange().getValues();
+  let updatedWatchdog = false;
+  let hasTargetMeals = false;
+  for (let r = 1; r < data.length; r++) {
+    const keyLower = String(data[r][0] || '').trim().toLowerCase();
+    if (keyLower === 'ore_alerta_nehranit') {
+      cfgSheet.getRange(r + 1, 2).setValue(12);
+      updatedWatchdog = true;
+    } else if (keyLower === 'mese_recomandate_zi') {
+      cfgSheet.getRange(r + 1, 2).setValue(2);
+      hasTargetMeals = true;
+    }
+  }
+  if (!hasTargetMeals) {
+    cfgSheet.appendRow([
+      'Mese_Recomandate_Zi',
+      2,
+      'Număr țintă de mese pe zi pentru Mișu (ex: 2 = dimineața și seara)'
+    ]);
+  }
+  const summary = { ok: true, ore_alerta_nehranit: 12, mese_recomandate_zi: 2, updatedWatchdog: updatedWatchdog, addedTargetMealsRow: !hasTargetMeals };
+  Logger.log('Two-meals optimization applied: ' + JSON.stringify(summary));
+  return summary;
 }
 
 function clearWatchdogAlerted_() {

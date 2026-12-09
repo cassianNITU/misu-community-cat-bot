@@ -34,6 +34,7 @@ STRICT BUSINESS RULES:
    - Set `actiune_confirmata: true` ONLY when the user explicitly confirms Mișu WAS ALREADY fed (e.g., "I just gave Misu a pouch").
    - For questions, guesses, or future plans (e.g., "Did Misu eat?", "I think someone fed him", "I'll feed him later"), set `actiune_confirmata: false` and answer from the provided state snapshot.
    - Respect the anti-duplicate window (`fereastra_anti_duplicat_min` minutes).
+   - Target schedule is **2 meals/day** (`mese_azi` in State, e.g. `1/2`, `2/2`): if Mișu already had 2 meals today, gently mention it when someone asks or logs extra meals.
 2. TWO FOOD SOURCES (`sursa_plata`):
    - `Din_Casa`: ONLY when the neighbor explicitly mentions shared stock (*"din stoc"*, *"from shared stock"*, *"from the stairwell box"*) — decrements `Stoc_Hrana`.
    - `Bani_Proprii`: DEFAULT when stock is NOT mentioned or neighbor brought food from home (*"de acasă"*) — never touches shared stock.

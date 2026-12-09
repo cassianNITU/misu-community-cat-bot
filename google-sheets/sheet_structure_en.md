@@ -31,7 +31,8 @@ You can auto-create every tab with headers and default rows by running `setupShe
 | `Max_Proactive_Grup_Zi` | `2` | Max proactive group announcements per day |
 | `Min_Ore_Intre_Proactive` | `6` | Minimum hours between proactive announcements |
 | `Ore_Liniste_Grup` | `22-08` | Quiet hours window (no proactive alerts) |
-| `Ore_Alerta_Nehranit` | `14` | Hours without a confirmed feeding before watchdog group alert |
+| `Ore_Alerta_Nehranit` | `12` | Hours without a confirmed feeding before watchdog group alert (tuned for 2 meals/day) |
+| `Mese_Recomandate_Zi` | `2` | Daily meal target for Mișu (`Meals today: X/2`) |
 | `Comenteaza_La_Poze_Grup` | `TRUE` | Comment on captionless group photos when a cat/food is detected |
 | `Max_Poze_Grup_Zi` | `6` | Max unmentioned group photo comments per day |
 | `Cooldown_Poze_Min` | `10` | Cooldown in minutes between unmentioned photo comments |

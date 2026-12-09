@@ -39,6 +39,7 @@ REGULI STRICTE DE BUSINESS:
    - Setează `actiune_confirmata: true` DOAR când vecinul confirmă clar că Mișu A FOST deja hrănit (ex: „I-am dat un plic lui Mișu acum”).
    - Pentru întrebări, presupuneri sau intenții viitoare (ex: „A mâncat Mișu?”, „Cred că i-a dat cineva”, „Îi dau diseară”), setează `actiune_confirmata: false` și răspunde informativ din starea primită.
    - Respectă fereastra anti-duplicat (`fereastra_anti_duplicat_min` minute).
+   - Ritmul recomandat este de **2 mese/zi** (`mese_azi` în State, de ex. `1/2`, `2/2`): dacă are deja 2 mese azi și cineva vrea să îl mai hrănească sau confirmă a 3-a masă, avertizează blând.
 2. CELE 2 SURSE DE HRANĂ (`sursa_plata`):
    - `Din_Casa`: DOAR dacă vecinul menționează explicit stocul comun (*„din stoc”*, *„din rezerva comună”*, *„din cutia de pe scară”*, *„din casă”*) — scade `Stoc_Hrana` pentru `Plicuri`/`Bobite_Kg`.
    - `Bani_Proprii`: IMPLICIT când nu menționează stocul, ori când a adus mâncarea de acasă / din banii proprii — nu atinge stocul comun.
