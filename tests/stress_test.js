@@ -67,11 +67,13 @@ function createGasEnv(options = {}) {
   }
 
   class MockSheet {
-    constructor(name) {
+    constructor(name, sheetId) {
       this.name = name;
+      this.sheetId = sheetId || Math.floor(Math.random() * 900000) + 100000;
       this._rows = [];
     }
     getName() { return this.name; }
+    getSheetId() { return this.sheetId; }
     getLastRow() { return this._rows.length; }
     getLastColumn() {
       return this._rows.reduce((m, r) => Math.max(m, r.length), 0);
@@ -712,27 +714,28 @@ runTest('15. 0-token HELP shortcut (misu ajutor / comenzi / ce stii sa faci)', (
   assert(env.geminiCallCount() === 2, 'Guide shortcut must not call Gemini');
 });
 
-runTest('16. STATUS_PREZENTA: Despre_Misu live row, 0-token chat status, DM->group broadcast, & 24h away check-in', () => {
+runTest('16. STATUS_PREZENTA: Despre_Misu mobile menu & live row, 0-token chat status, DM->group broadcast, & 24h away check-in', () => {
   const env = createGasEnv({ startTime: '2026-12-08T12:00:00' });
   env.ctx.setupSheets();
-  const despre = env.ss.insertSheet('Despre_Misu');
-  despre.getRange(1, 1, 2, 1).setValues([['Mișu — Pisoiul nostru comunitar 🐾'], ['Ghid vecini']]);
+  const layoutRes = env.ctx.setupDespreMisuMobileLayout();
+  assert(layoutRes.ok === true && layoutRes.menuItems === 6, 'Mobile Despre_Misu menu should configure 6 links');
+  const despre = env.ss.getSheetByName('Despre_Misu');
+  assert(String(despre.getRange(5, 2).getValues()[0][0]).startsWith('=HYPERLINK("#gid='), 'Menu row 5 must contain #gid= hyperlink');
 
-  // Seed meal -> Despre_Misu Row 3 shows Prezent
+  // Seed meal -> Despre_Misu A2:B3 shows Prezent + Mese azi 1/2
   env.ctx.handleConfirmedFeeding_(env.ss, env.ctx.loadConfig_(env.ss), {
     senderId: '0711111111', senderName: 'Ana', foodType: 'Plicuri', quantity: 1, paymentSource: 'Din_Casa', channel: 'Chat'
   });
-  assert(despre.getRange(3, 2).getValues()[0][0].includes('Prezent'), 'Despre_Misu row 3 must show Prezent initially');
-  assert(despre.getRange(1, 1).getValues()[0][0] === 'Mișu — Pisoiul nostru comunitar 🐾', 'Despre_Misu A1 title must be untouched');
+  assert(despre.getRange(2, 2).getValues()[0][0].includes('Prezent'), 'Despre_Misu B2 must show Prezent initially');
+  assert(despre.getRange(3, 2).getValues()[0][0].includes('Mese azi: 1/2'), 'Despre_Misu B3 must show Mese azi 1/2');
+  assert(despre.getRange(1, 1).getValues()[0][0] === '🐾 Mișu — Pisoiul nostru comunitar', 'Despre_Misu A1 title must stay untouched');
 
   // Neighbor reports Mișu is away wandering in private DM -> emits groupBroadcast + updates Despre_Misu!
-  const gemBefore = env.geminiCallCount();
   env.setGeminiResponder(() => ({ intent: 'STATUS_PREZENTA', actiune_confirmata: true, prezent: false, reply: '' }));
   const awayRes = env.post({ text: 'Mișu nu e pe la scară, a plecat la plimbare prin cartier', senderId: '0722222222', senderName: 'Vlad', isGroup: false });
   assert(awayRes.ok === true && awayRes.reply.includes('plecat la plimbare'), 'Should confirm Plecat status: ' + awayRes.reply);
   assert(awayRes.groupBroadcast && awayRes.groupBroadcast.includes('Vlad') && awayRes.groupBroadcast.includes('plecat la plimbare'), 'Private DM away report must emit groupBroadcast');
-  const rowAway = despre.getRange(3, 1, 1, 5).getValues()[0];
-  assert(rowAway[0] === 'Status Live:' && rowAway[1].includes('Plecat') && rowAway[3].includes('Vlad'), 'Despre_Misu row 3 must sync Plecat live: ' + JSON.stringify(rowAway));
+  assert(despre.getRange(2, 1).getValues()[0][0] === 'Status Live' && despre.getRange(2, 2).getValues()[0][0].includes('Plecat') && despre.getRange(3, 2).getValues()[0][0].includes('Vlad'), 'Despre_Misu A2:B3 must sync Plecat live');
 
   // Advance 21 hours (< 24h) -> feeding watchdog AND 24h away check-in must both stay silent!
   env.setNow('2026-12-09T09:00:00');
@@ -755,11 +758,11 @@ runTest('16. STATUS_PREZENTA: Despre_Misu live row, 0-token chat status, DM->gro
   const noSpamCheckin = env.ctx.verificaSiAnuntaPeGrup();
   assert(noSpamCheckin.sent === false && noSpamCheckin.reason === 'nothing_to_announce', '24h away check-in must not repeat within 24h');
 
-  // Neighbor reports Mișu returned -> restores Prezent in memory + Despre_Misu row 3
+  // Neighbor reports Mișu returned -> restores Prezent in memory + Despre_Misu rows 2-3
   env.setGeminiResponder(() => ({ intent: 'STATUS_PREZENTA', actiune_confirmata: true, prezent: true, reply: '' }));
   const backRes = env.post({ text: 'S-a întors Mișu, e la ușă!', senderId: '0733333333', senderName: 'Maria', isGroup: true });
   assert(backRes.reply.includes('întors') && env.ctx.getPresenceState_().state === 'Prezent', 'Should restore Prezent state');
-  assert(despre.getRange(3, 2).getValues()[0][0].includes('Prezent') && despre.getRange(3, 4).getValues()[0][0].includes('Maria'), 'Despre_Misu row 3 must flip back to Prezent');
+  assert(despre.getRange(2, 2).getValues()[0][0].includes('Prezent') && despre.getRange(3, 2).getValues()[0][0].includes('Maria'), 'Despre_Misu B2:B3 must flip back to Prezent');
 });
 
 runTest('17. Sentence truncation improvements: ellipses, bare links, newlines & lowStockNote survival', () => {

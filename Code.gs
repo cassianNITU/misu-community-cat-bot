@@ -1781,8 +1781,9 @@ function setPresenceState_(isPresent, byName, note, ss) {
 }
 
 /**
- * Updates row 3 (A3:E3) on the `Despre_Misu` tab right above the photo so neighbors
- * opening the live public Google Sheet immediately see whether Mișu is Prezent or Plecat.
+ * Updates rows 2-3 (A2:B3, 2-column mobile-friendly layout) on `Despre_Misu`
+ * so neighbors opening the live Google Sheet on phone or desktop immediately see
+ * whether Mișu is Prezent or Plecat plus today's meal counter.
  */
 function syncPresenceToDespreMisu_(ss, pres) {
   if (!ss) return false;
@@ -1790,19 +1791,28 @@ function syncPresenceToDespreMisu_(ss, pres) {
   if (!tab) return false;
   const p = pres || getPresenceState_();
   const isAway = p.state === 'Plecat';
-  const row = [
-    'Status Live:',
-    isAway ? '🚶 Plecat la plimbare' : '🟢 Prezent la scară',
-    p.timeStr ? ('Din ' + p.timeStr) : 'Actualizat',
-    p.by ? ('Raportat de: ' + p.by) : '',
-    p.note ? ('Detalii: ' + p.note) : ''
+  const cfg = loadConfig_(ss);
+  const targetMeals = Math.max(1, toNumber_(cfg.mese_recomandate_zi, 2));
+  const todayCount = getTodayFeedingCount_(ss);
+  const detailParts = [];
+  if (p.timeStr) detailParts.push(p.timeStr);
+  if (p.by) detailParts.push(p.by);
+  if (p.note && p.note !== 'Hrănit') detailParts.push(p.note);
+  detailParts.push('Mese azi: ' + todayCount + '/' + targetMeals);
+
+  const rows = [
+    ['Status Live', isAway ? '🚶 Plecat la plimbare' : '🟢 Prezent la scară'],
+    ['Ultima actualizare', detailParts.join(' • ')]
   ];
-  const rng = tab.getRange(3, 1, 1, 5);
-  rng.setValues([row]);
+  const rng = tab.getRange(2, 1, 2, 2);
+  rng.setValues(rows);
   if (typeof rng.setBackground === 'function') {
     rng.setBackground(isAway ? '#fce5cd' : '#d9ead3');
   }
-  const boldRng = tab.getRange(3, 1, 1, 2);
+  if (typeof rng.setWrap === 'function') {
+    rng.setWrap(true);
+  }
+  const boldRng = tab.getRange(2, 1, 1, 2);
   if (typeof boldRng.setFontWeight === 'function') {
     boldRng.setFontWeight('bold');
   }
@@ -1810,7 +1820,126 @@ function syncPresenceToDespreMisu_(ss, pres) {
 }
 
 /**
- * One-time or manual helper: initializes row 3 live status banner on `Despre_Misu`.
+ * Formats `Despre_Misu` for mobile-friendly vertical viewing (2 columns, A+B = 410px),
+ * adds clickable `#gid=` menu links to key tabs, updates rows 2-3 live status,
+ * and positions the floating cat photo cleanly below the menu without overlapping.
+ */
+function setupDespreMisuMobileLayout() {
+  const ss = getSpreadsheet_();
+  let tab = ss.getSheetByName('Despre_Misu');
+  if (!tab) {
+    tab = ss.insertSheet('Despre_Misu', 0);
+  }
+
+  const cfg = loadConfig_(ss);
+  const guideUrl = cfg.link_ghid_vecini || DEFAULT_CONFIG.link_ghid_vecini;
+
+  // Clear old wide columns C:E from previous 5-column banner if present
+  const clearOld = tab.getRange(1, 3, 12, 4);
+  if (typeof clearOld.clearContent === 'function') clearOld.clearContent();
+  if (typeof clearOld.setBackground === 'function') clearOld.setBackground(null);
+
+  // Title row (A1:B1)
+  const titleRng = tab.getRange(1, 1, 1, 2);
+  if (typeof titleRng.breakApart === 'function') titleRng.breakApart();
+  tab.getRange(1, 1, 1, 2).setValues([['🐾 Mișu — Pisoiul nostru comunitar', '']]);
+  if (typeof titleRng.merge === 'function') titleRng.merge();
+  if (typeof titleRng.setFontWeight === 'function') titleRng.setFontWeight('bold');
+  if (typeof titleRng.setFontSize === 'function') titleRng.setFontSize(13);
+  if (typeof titleRng.setBackground === 'function') titleRng.setBackground('#f8f9fa');
+  if (typeof titleRng.setWrap === 'function') titleRng.setWrap(true);
+
+  // Rows 2-3: live presence status & meal counter
+  syncPresenceToDespreMisu_(ss, getPresenceState_());
+
+  // Row 4: Section header for clickable tab menu
+  const menuHdr = tab.getRange(4, 1, 1, 2);
+  if (typeof menuHdr.breakApart === 'function') menuHdr.breakApart();
+  menuHdr.setValues([['📑 MENIU RAPID — apasă pe link ca să schimbi pagina:', '']]);
+  if (typeof menuHdr.merge === 'function') menuHdr.merge();
+  if (typeof menuHdr.setFontWeight === 'function') menuHdr.setFontWeight('bold');
+  if (typeof menuHdr.setFontSize === 'function') menuHdr.setFontSize(10);
+  if (typeof menuHdr.setBackground === 'function') menuHdr.setBackground('#e8f0fe');
+  if (typeof menuHdr.setFontColor === 'function') menuHdr.setFontColor('#174ea6');
+  if (typeof menuHdr.setWrap === 'function') menuHdr.setWrap(true);
+
+  const linkSpecs = [
+    ['🍗 Jurnal Hrănire', SHEET_TABS.HRANIRE, '👉 Cine și când i-a dat papă'],
+    ['🥣 Stoc Hrană', SHEET_TABS.STOC, '👉 Câte plicuri și bobițe mai sunt'],
+    ['🏥 Vizite Veterinar', SHEET_TABS.VIZITE_VET, '👉 Programări și istoric medical'],
+    ['💊 Tratamente Vet', SHEET_TABS.TRATAMENTE_VET, '👉 Tratamente active și doze'],
+    ['⚙️ Config & Reguli', SHEET_TABS.CONFIG, '👉 Praguri și setări bot']
+  ];
+
+  const menuRows = [];
+  for (let i = 0; i < linkSpecs.length; i++) {
+    const spec = linkSpecs[i];
+    const targetTab = ss.getSheetByName(spec[1]);
+    const gid = targetTab && typeof targetTab.getSheetId === 'function' ? targetTab.getSheetId() : null;
+    const actionCell = gid !== null
+      ? '=HYPERLINK("#gid=' + gid + '", "' + spec[2] + '")'
+      : spec[2];
+    menuRows.push([spec[0], actionCell]);
+  }
+  menuRows.push([
+    '📖 Ghid Vecini',
+    '=HYPERLINK("' + String(guideUrl).replace(/"/g, '""') + '", "👉 Reguli WhatsApp & Group Pocket")'
+  ]);
+  menuRows.push(['📸 Poză cu Mișu', 'Apasă link-urile de sus pentru detalii']);
+
+  const menuRng = tab.getRange(5, 1, menuRows.length, 2);
+  menuRng.setValues(menuRows);
+  if (typeof menuRng.setWrap === 'function') menuRng.setWrap(true);
+  if (typeof menuRng.setFontSize === 'function') menuRng.setFontSize(10);
+
+  for (let r = 0; r < menuRows.length; r++) {
+    const rowRng = tab.getRange(5 + r, 1, 1, 2);
+    if (typeof rowRng.setBackground === 'function') {
+      rowRng.setBackground(r === menuRows.length - 1 ? '#ffffff' : (r % 2 === 0 ? '#ffffff' : '#f8f9fa'));
+    }
+    const labelCell = tab.getRange(5 + r, 1, 1, 1);
+    if (typeof labelCell.setFontWeight === 'function') labelCell.setFontWeight('bold');
+  }
+
+  // Mobile-friendly widths (total ~410px across A+B so it fits smartphone screens without side-scroll)
+  if (typeof tab.setColumnWidth === 'function') {
+    tab.setColumnWidth(1, 155);
+    tab.setColumnWidth(2, 255);
+  }
+  if (typeof tab.setRowHeight === 'function') {
+    tab.setRowHeight(1, 34);
+    tab.setRowHeight(2, 28);
+    tab.setRowHeight(3, 34);
+    tab.setRowHeight(4, 28);
+    for (let r = 5; r <= 11; r++) tab.setRowHeight(r, 28);
+  }
+
+  // Reposition existing floating image cleanly below row 11 so it fits within A:B (~390px wide)
+  if (typeof tab.getImages === 'function') {
+    const imgs = tab.getImages();
+    for (let i = 0; i < imgs.length; i++) {
+      const img = imgs[i];
+      if (typeof img.setAnchorCell === 'function') {
+        img.setAnchorCell(tab.getRange(12, 1));
+      }
+      if (typeof img.setWidth === 'function' && typeof img.setHeight === 'function') {
+        img.setWidth(390);
+        img.setHeight(293);
+      }
+    }
+  }
+
+  const summary = {
+    ok: true,
+    menuItems: linkSpecs.length + 1,
+    photoAdjusted: typeof tab.getImages === 'function' ? tab.getImages().length : 0
+  };
+  Logger.log('Mobile Despre_Misu layout applied: ' + JSON.stringify(summary));
+  return summary;
+}
+
+/**
+ * One-time or manual helper: initializes rows 2-3 live status banner on `Despre_Misu`.
  */
 function syncLivePresenceBanner() {
   const ss = getSpreadsheet_();

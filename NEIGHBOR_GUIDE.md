@@ -41,7 +41,7 @@ Mișu only logs a meal when you **confirm it already happened** (not on question
 - **How to request access:** write *"Mișu, vreau acces în Group Pocket — tag-ul meu e @revtag"* (or ask in English). Mișu notifies the admin by email and reminds you to share your **Revolut tag (`@revtag`)** + phone number and enable *Profile → Privacy → Make me discoverable* in Revolut.
 
 ### 🚶 When Mișu Is Out Wandering (Live in Google Sheets, Group Description & Chat)
-Mișu's live status (`🟢 Prezent la scară` / `🚶 Plecat la plimbare`, today's meals, stock, and quick links) updates automatically in **row 3 of `Despre_Misu`** (first tab in Google Sheets), in the **WhatsApp Group Description** (zero-spam), and in chat.
+Mișu's live status (`🟢 Prezent la scară` / `🚶 Plecat la plimbare`, today's meals, stock, and quick links) updates automatically in the mobile-friendly **`Despre_Misu`** tab (with quick navigation links to every sheet), in the **WhatsApp Group Description** (zero-spam), and in chat.
 
 **Why keeping his location status updated matters:**
 1. **Prevents false group alarms:** otherwise, after **12 hours** without a logged meal, the bot assumes he wasn't fed and alerts the group unnecessarily.
@@ -78,4 +78,4 @@ In addition to replying to messages, Mișu can post automatic group reminders wh
 ---
 
 ## 4. Public Transparency (Google Sheets)
-Every neighbor gets a **Viewer (read-only)** link to inspect `Despre_Misu` (live `Prezent`/`Plecat` banner on row 3), `Jurnal_Hranire`, `Stoc_Hrana`, `Vizite_Vet` (permanent medical history), and `Tratamente_Vet`.
+Every neighbor gets a **Viewer (read-only)** link to inspect `Despre_Misu` (live `Prezent`/`Plecat` banner + mobile tap menu to every tab), `Jurnal_Hranire`, `Stoc_Hrana`, `Vizite_Vet` (permanent medical history), and `Tratamente_Vet`.

@@ -55,7 +55,7 @@ Mișu înregistrează o masă **doar când confirmi clar că i-ai dat deja** (nu
 ---
 
 ### 🚶 Când Mișu e plecat la plimbare (tracking live în Google Sheet, Descrierea grupului & Chat)
-Fiind pisoi comunitar, Mișu mai pleacă prin cartier. Starea lui (`🟢 Prezent la scară` / `🚶 Plecat la plimbare`, mesele de azi, stocul și link-urile utile) apare **live** în capul primului tab **`Despre_Misu` (rândul 3)**, în **Descrierea grupului WhatsApp** (actualizată automat de bot fără spam) și în chat.
+Fiind pisoi comunitar, Mișu mai pleacă prin cartier. Starea lui (`🟢 Prezent la scară` / `🚶 Plecat la plimbare`, mesele de azi, stocul și link-urile utile) apare **live** în capul primului tab **`Despre_Misu`** (optimizat și pentru telefon, cu meniu rapid către celelalte pagini), în **Descrierea grupului WhatsApp** (actualizată automat de bot fără spam) și în chat.
 
 **De ce e important să anunți când pleacă sau se întoarce:**
 1. **Evităm alertele false pe grup:** altfel, după **12 ore** fără masă confirmată, botul crede că a rămas nemâncat și trimite alarmă inutilă pe grup.
@@ -101,7 +101,7 @@ Pe lângă răspunsurile la mesaje, Mișu poate trimite automat alerte pe grup c
 
 ## 4. Ce găsești în tabelul public (Google Sheets)
 Toți vecinii au link de **Viewer (Doar citire)** — nimeni nu poate modifica manual datele din tabel, în afară de administrator/bot:
-0. **`Despre_Misu` (rândul 3 — Status Live)** — arată instant dacă Mișu e **`🟢 Prezent la scară`** sau **`🚶 Plecat la plimbare`**, de când și cine a raportat.
+0. **`Despre_Misu` (Status Live & Meniu Mobil)** — arată instant dacă Mișu e **`🟢 Prezent la scară`** sau **`🚶 Plecat la plimbare`**, mesele de azi și butoane clickabile direct către fiecare pagină (optime și pe telefon).
 1. **`Jurnal_Hranire`** — cine, când și ce i-a dat lui Mișu.
 2. **`Stoc_Hrana`** — câte plicuri și kg de bobițe mai avem.
 3. **`Vizite_Vet`** — programări și vizite la cabinet (istoricul medical se păstrează permanent).
