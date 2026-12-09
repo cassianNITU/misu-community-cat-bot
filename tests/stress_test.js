@@ -1037,6 +1037,30 @@ runTest('22. Revolut notification auto-sync: WEBHOOK_SECRET guard, cat filter, c
   }, { secret: 'rev-sec' });
   assert(vetBuy.ok === true && vetBuy.suma_ron === -15 && vetBuy.sold_ron === 5, 'Vet spend must deduct 15 -> balance 5 RON');
   assert(env.geminiCallCount() === initialGemini, 'Revolut auto-sync must consume 0 Gemini tokens');
+
+  // Strict Pocket mode: ignores generic Animax/Vet without "Mișu", accepts withdrawals/deposits mentioning "Mișu" or dedicatedCard/force
+  const strictRes = env.ctx.enableStrictRevolutPocket('Mișu');
+  assert(strictRes.ok === true && env.scriptProps.REVOLUT_STRICT_POCKET === 'true' && env.scriptProps.REVOLUT_POCKET_NAME === 'Mișu', 'enableStrictRevolutPocket must set Script Properties');
+
+  const ignoredAnimax = env.post({
+    source: 'revolut_notification',
+    revolutNotification: 'Ai plătit 40 RON la Animax'
+  }, { secret: 'rev-sec' });
+  assert(ignoredAnimax.ignored === true && ignoredAnimax.reason === 'revolut_not_pocket_match', 'Strict pocket mode must ignore personal Animax purchase');
+  assert(env.ctx.getPiggyBankBalance_(env.ss) === 5, 'Strict mode must not deduct ignored purchase');
+
+  const pocketWithdraw = env.post({
+    source: 'revolut_notification',
+    revolutNotification: 'Ai retras 3,50 RON din Mișu'
+  }, { secret: 'rev-sec' });
+  assert(pocketWithdraw.ok === true && pocketWithdraw.suma_ron === -3.5 && pocketWithdraw.sold_ron === 1.5, 'Strict pocket mode must log Mișu pocket withdrawal -> 1.5 RON');
+
+  const cardForce = env.post({
+    source: 'revolut_notification',
+    revolutNotification: 'Ai plătit 1,50 RON la Zooplus',
+    dedicatedCard: true
+  }, { secret: 'rev-sec' });
+  assert(cardForce.ok === true && cardForce.suma_ron === -1.5 && cardForce.sold_ron === 0, 'dedicatedCard bypass must still work in strict mode -> 0 RON');
 });
 
 if (failures.length > 0) {

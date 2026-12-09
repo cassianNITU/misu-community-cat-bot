@@ -79,7 +79,7 @@ Acest ghid explică pas cu pas cum pui în funcțiune botul **misu** în mai pu�
 
 ## 7. Opțional: Auto-sync din notificările Revolut (0 tokeni)
 Botul acceptă notificări Revolut trimise direct de pe telefonul trezorierului (fără a scrie pe WhatsApp), protejate obligatoriu prin `WEBHOOK_SECRET`:
-- **Filtrare de siguranță:** ignoră automat cumpărăturile personale obișnuite și loghează doar notificările care menționează `Mișu`, `Pocket`, pet-shop (`Animax`, `Zooplus`, `PetMart`, `MaxiPet`) sau veterinar (`vet`, `clinică`, `cabinet`).
+- **Filtrare de siguranță:** implicit acceptă notificările care menționează `Mișu`, `Pocket`, pet-shop (`Animax`, `Zooplus`, `PetMart`, `MaxiPet`) sau veterinar (`vet`, `clinică`, `cabinet`). Pentru **izolare strictă exclusiv pe Pocket** (ca să nu prindă cumpărăturile tale personale), setează în **Script Properties** `REVOLUT_STRICT_POCKET=true` și `REVOLUT_POCKET_NAME=Mișu` (sau rulează o dată `enableStrictRevolutPocket()` din Apps Script). În modul strict, intră doar notificările care conțin numele Pocket-ului sau cererile cu `"dedicatedCard": true` / `"force": true` (ex. din Apple Shortcuts pe cardul virtual dedicat).
 - **Endpoint:** `POST <WEB_APP_URL>?secret=<WEBHOOK_SECRET>`
 - **Body JSON:**
   ```json

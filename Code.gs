@@ -21,6 +21,8 @@
  * - REVOLUT_LINK           (optional private override for Config key)
  * - TITULAR_REVOLUT        (optional private override for Config key)
  * - ADMIN_EMAIL            (optional email for Group Pocket invite alerts; defaults to owner)
+ * - REVOLUT_STRICT_POCKET  (optional "true" to only sync Revolut events matching REVOLUT_POCKET_NAME)
+ * - REVOLUT_POCKET_NAME    (optional Revolut Pocket name filter, default: "Mișu")
  */
 
 const SHEET_TABS = {
@@ -2147,11 +2149,23 @@ function handleRevolutNotificationSync_(raw, hasWebhookSecret) {
   const counterparty = String(raw.counterparty || raw.merchant || '').trim();
   const combined = stripDiacritics_((title + ' ' + rawText + ' ' + counterparty).toLowerCase());
 
-  const isCatRelated =
-    Boolean(raw.force || raw.pocketOnly) ||
-    /(\bmisu\b|\bmishu\b|\bpocket\b|\bpusculit|\bpet|\banimax\b|\bzooplus\b|\bmaxipet\b|\bvet|\bclinic|\bcabinet\b|\bhrana\b|\bplic|\bbobit|\bpisic|\bmotan)/.test(combined);
-  if (!isCatRelated) {
-    return { ok: true, ignored: true, reason: 'revolut_not_cat_related', tokensUsed: 0 };
+  const strictPocketMode = toBool_(getProp_('REVOLUT_STRICT_POCKET', 'false'), false) || toBool_(raw.strictPocket, false);
+  const pocketNameRaw = getProp_('REVOLUT_POCKET_NAME', 'Mișu');
+  const normPocket = stripDiacritics_(String(pocketNameRaw || 'Mișu').toLowerCase()).trim();
+  const matchesPocket = normPocket
+    ? (combined.indexOf(normPocket) !== -1 || (normPocket === 'misu' && /\bmishu\b/.test(combined)))
+    : false;
+  const matchesGenericCatMerchant = /(\bpocket\b|\bpusculit|\bpet|\banimax\b|\bzooplus\b|\bmaxipet\b|\bvet|\bclinic|\bcabinet\b|\bhrana\b|\bplic|\bbobit|\bpisic|\bmotan)/.test(combined);
+  const forceBypass = Boolean(raw.force || raw.dedicatedCard);
+
+  if (!forceBypass) {
+    if (strictPocketMode) {
+      if (!matchesPocket) {
+        return { ok: true, ignored: true, reason: 'revolut_not_pocket_match', tokensUsed: 0 };
+      }
+    } else if (!matchesPocket && !matchesGenericCatMerchant) {
+      return { ok: true, ignored: true, reason: 'revolut_not_cat_related', tokensUsed: 0 };
+    }
   }
 
   const amount =
@@ -2253,6 +2267,18 @@ function authorizeNotifications() {
   const target = getAdminNotificationEmail_();
   Logger.log('Notifications ready. Remaining MailApp quota: ' + quota + ' | Target configured: ' + Boolean(target));
   return { ok: true, remainingDailyQuota: quota, targetConfigured: Boolean(target) };
+}
+
+/**
+ * Configures Revolut notification auto-sync to strictly match only the
+ * dedicated pocket ("Mișu" by default) unless force/dedicatedCard is sent.
+ */
+function enableStrictRevolutPocket(pocketName) {
+  const name = String(pocketName || 'Mișu').trim() || 'Mișu';
+  setProp_('REVOLUT_STRICT_POCKET', 'true');
+  setProp_('REVOLUT_POCKET_NAME', name);
+  Logger.log('Strict Revolut pocket sync enabled for: ' + name);
+  return { ok: true, strictPocket: true, pocketName: name };
 }
 
 function getAdminNotificationEmail_() {
