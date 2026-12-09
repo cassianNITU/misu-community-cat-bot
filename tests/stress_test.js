@@ -1168,6 +1168,7 @@ runTest('26. Pull-based proactive_poll over HTTPS webhook (0 tokens, no outbound
   const pushBefore = env.waPushCount();
   const poll1 = env.post({ source: 'proactive_poll', chatId: '120363428872022099@g.us' }, { secret: 'poll-sec' });
   assert(poll1.ok === true && poll1.sent === true && poll1.tokensUsed === 0 && poll1.delivered === false, 'proactive_poll must return alert without external push: ' + JSON.stringify(poll1));
+  assert(poll1.groupDescription && poll1.groupDescription.includes('Status:') && poll1.groupDescription.includes('Mese azi:'), 'proactive_poll must include live groupDescription');
   assert(poll1.message.includes('Reminder tratament azi') && poll1.message.includes('Picături ochi'), 'Alert message must mention treatment: ' + poll1.message);
   assert(env.waPushCount() === pushBefore, 'skipExternalPush must not trigger UrlFetchApp outbound send');
 
@@ -1199,6 +1200,7 @@ runTest('27. Two-meals/day optimization: 12h evening watchdog before 22:00, Mese
   }));
   const m2 = env.post({ text: 'Mișu, i-am dat cina acum', senderId: '0722222222', senderName: 'Vlad', isGroup: true });
   assert(m2.reply.includes('2/2'), 'Second feeding should show 2/2 progress: ' + m2.reply);
+  assert(m2.groupDescription && m2.groupDescription.includes('Mese azi: 2/2') && m2.groupDescription.includes('Prezent la scară'), 'State-changing feeding must emit updated groupDescription: ' + m2.groupDescription);
 
   const st = env.post({ text: 'Mișu status', senderId: '0733333333', senderName: 'Maria', isGroup: true });
   assert(st.reply.includes('Mese azi: 2/2'), 'Quick status must show Mese azi: 2/2: ' + st.reply);

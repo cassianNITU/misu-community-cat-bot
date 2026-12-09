@@ -39,10 +39,12 @@ const BOT_REPLY_PREFIX = process.env.BOT_REPLY_PREFIX !== undefined
   : (PROCESS_OWN_MESSAGES ? '🐾 *Mișu:* ' : '');
 const MAX_SENT_IDS = 50;
 const ENABLE_PHOTO_BRIDGE = String(process.env.ENABLE_PHOTO_BRIDGE || 'true').toLowerCase() !== 'false';
+const ENABLE_GROUP_DESC_SYNC = String(process.env.ENABLE_GROUP_DESC_SYNC || 'true').toLowerCase() !== 'false';
 const PHOTO_BURST_DEBOUNCE_MS = 15000;
 const PROACTIVE_POLL_MS = Number(process.env.PROACTIVE_POLL_MS !== undefined ? process.env.PROACTIVE_POLL_MS : 3600000);
 const PROACTIVE_GROUP_JID = (process.env.PROACTIVE_GROUP_JID || ALLOWED_GROUP_JIDS[0] || '').trim();
 const lastPhotoForwardedAt = new Map();
+const lastSyncedGroupDescByJid = new Map();
 
 if (!WEBHOOK_URL) {
   console.error('ERROR: WEBHOOK_URL is not set. Copy .env.example to .env and configure WEBHOOK_URL.');
@@ -83,6 +85,19 @@ async function sendBotMessage(sock, target, rawText, quotedMsg) {
     trackSentMessageId(sent.key.id);
   }
   return sent;
+}
+
+async function syncGroupDescription(sock, targetJid, rawDesc) {
+  if (!ENABLE_GROUP_DESC_SYNC || !sock || !isConnected || !targetJid || !rawDesc) return;
+  const desc = String(rawDesc).trim();
+  if (!desc || lastSyncedGroupDescByJid.get(targetJid) === desc) return;
+  try {
+    await sock.groupUpdateDescription(targetJid, desc);
+    lastSyncedGroupDescByJid.set(targetJid, desc);
+    console.log('Updated WhatsApp group description for', targetJid);
+  } catch (err) {
+    console.warn('Group description update skipped (make bot group admin if restricted):', err.message);
+  }
 }
 
 function loadDotEnv(filePath) {
@@ -314,6 +329,10 @@ async function startWhatsApp() {
         if (result && result.groupBroadcast && PROACTIVE_GROUP_JID && chatId !== PROACTIVE_GROUP_JID) {
           await sendBotMessage(sock, PROACTIVE_GROUP_JID, result.groupBroadcast);
         }
+        if (result && result.groupDescription) {
+          const descTarget = PROACTIVE_GROUP_JID || (isGroup ? chatId : '');
+          await syncGroupDescription(sock, descTarget, result.groupDescription);
+        }
       } catch (err) {
         console.error('Failed handling incoming message:', err.message);
       }
@@ -390,6 +409,9 @@ async function runProactivePoll() {
     if (res && res.ok && res.sent && res.message) {
       await sendBotMessage(activeSock, PROACTIVE_GROUP_JID, res.message);
       console.log('Proactive alert sent to', PROACTIVE_GROUP_JID);
+    }
+    if (res && res.ok && res.groupDescription) {
+      await syncGroupDescription(activeSock, PROACTIVE_GROUP_JID, res.groupDescription);
     }
   } catch (err) {
     console.error('Proactive poll failed:', err.message);

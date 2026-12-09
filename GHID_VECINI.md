@@ -54,8 +54,8 @@ Mișu înregistrează o masă **doar când confirmi clar că i-ai dat deja** (nu
 
 ---
 
-### 🚶 Când Mișu e plecat la plimbare (tracking live în Google Sheet & Chat)
-Fiind pisoi comunitar, Mișu mai pleacă prin cartier. Starea lui (`🟢 Prezent la scară` / `🚶 Plecat la plimbare`, ora și cine a raportat) apare **live** atât în capul primului tab **`Despre_Misu` (rândul 3)** din Google Sheet, cât și în chat.
+### 🚶 Când Mișu e plecat la plimbare (tracking live în Google Sheet, Descrierea grupului & Chat)
+Fiind pisoi comunitar, Mișu mai pleacă prin cartier. Starea lui (`🟢 Prezent la scară` / `🚶 Plecat la plimbare`, mesele de azi, stocul și link-urile utile) apare **live** în capul primului tab **`Despre_Misu` (rândul 3)**, în **Descrierea grupului WhatsApp** (actualizată automat de bot fără spam) și în chat.
 
 **De ce e important să anunți când pleacă sau se întoarce:**
 1. **Evităm alertele false pe grup:** altfel, după **12 ore** fără masă confirmată, botul crede că a rămas nemâncat și trimite alarmă inutilă pe grup.

@@ -139,8 +139,11 @@ function doPost(e) {
         skipExternalPush: true,
         targetChannel: String(raw.chatId || '')
       });
+      const pollSs = getSpreadsheet_();
+      const pollCfg = loadConfig_(pollSs);
       pollRes.ok = true;
       pollRes.tokensUsed = 0;
+      pollRes.groupDescription = buildGroupDescriptionText_(pollSs, pollCfg);
       return jsonResponse_(pollRes);
     }
 
@@ -260,8 +263,9 @@ function doPost(e) {
     }
 
     const prevPresenceState = getPresenceState_().state;
+    const autoReturnedFromPhoto = aiResult.pisica_detectata === true && prevPresenceState === 'Plecat';
 
-    if (aiResult.pisica_detectata === true && prevPresenceState === 'Plecat') {
+    if (autoReturnedFromPhoto) {
       setPresenceState_(true, incoming.senderName, 'Poză pe grup', ss);
       clearWatchdogAlerted_();
     }
@@ -282,6 +286,13 @@ function doPost(e) {
       intent: aiResult.intent || 'CHAT',
       reply: boundedReply
     };
+    const isStateChangingIntent = (
+      aiResult.actiune_confirmata === true &&
+      /^(HRANIRE|CUMPARATURA|ACTUALIZARE_STOC|CORECTARE_HRANIRE|STATUS_PREZENTA)$/.test(aiIntent)
+    ) || autoReturnedFromPhoto;
+    if (isStateChangingIntent) {
+      respObj.groupDescription = buildGroupDescriptionText_(ss, cfg);
+    }
     if (!incoming.isGroup && prevPresenceState !== nextPresenceState) {
       respObj.groupBroadcast = nextPresenceState === 'Plecat'
         ? '🚶 ' + incoming.senderName + ' a anunțat că Mișu a plecat la plimbare — am pus pauză pe alertele de mâncare.'
@@ -1702,6 +1713,28 @@ function getLowStockWarning_(ss, cfg, lang) {
   }
   if (low.length === 0) return '';
   return (lang === 'en' ? 'Low stock alert: ' : 'Atenție stoc mic: ') + low.join(', ') + '.';
+}
+
+function buildGroupDescriptionText_(ss, cfg) {
+  const stock = getStockMap_(ss);
+  const lastFeed = getLastConfirmedFeeding_(ss);
+  const pres = getPresenceState_();
+  const targetMeals = Math.max(1, toNumber_(cfg.mese_recomandate_zi, 2));
+  const todayCount = getTodayFeedingCount_(ss);
+  const presLine = pres.state === 'Plecat'
+    ? ('🚶 Plecat' + (pres.timeStr ? ' (' + pres.timeStr + ', ' + pres.by + ')' : ''))
+    : ('🟢 Prezent la scară' + (pres.timeStr ? ' (' + pres.timeStr + ')' : ''));
+  const sheetUrl = cfg.link_sheet_public || DEFAULT_CONFIG.link_sheet_public;
+  const guideUrl = cfg.link_ghid_vecini || DEFAULT_CONFIG.link_ghid_vecini;
+  return [
+    '🐾 Mișu — Pisoiul nostru comunitar',
+    'Status: ' + presLine,
+    '🍽️ Mese azi: ' + todayCount + '/' + targetMeals + (lastFeed ? (' | Ultima: ' + lastFeed.timeStr + ' (' + lastFeed.user + ')') : ''),
+    '🥣 Stoc: ' + (stock.Plicuri || 0) + ' plicuri, ' + (stock.Bobite_Kg || 0) + ' kg bobițe',
+    '💬 Scrie "Mișu status" | "Mișu ajutor"',
+    '📖 Ghid: ' + guideUrl,
+    '📊 Tabel: ' + sheetUrl
+  ].join('\n').slice(0, 512);
 }
 
 function buildQuickStatusText_(ss, cfg, lang) {
