@@ -41,7 +41,7 @@ jobs:
           }
           JSON.parse(fs.readFileSync('bridge/package.json', 'utf8'));
 
-          for (const md of ['README.md', 'README.en.md', 'DEPLOY.md', 'DEPLOY.en.md']) {
+          for (const md of ['README.md', 'README.en.md', 'DEPLOY.md', 'DEPLOY.en.md', 'GHID_VECINI.md', 'NEIGHBOR_GUIDE.md']) {
             const txt = fs.readFileSync(md, 'utf8');
             const re = /\[[^\]]+\]\(([^)#]+)(?:#[^)]+)?\)/g;
             let m;

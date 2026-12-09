@@ -1,6 +1,6 @@
 # misu — Community Cat Bot 🐾
 
-[Versiunea în română](README.md)
+[Versiunea în română](README.md) • [**📖 Neighbor Guide (for WhatsApp Group)**](NEIGHBOR_GUIDE.md)
 
 **misu** is an open-source (MIT-licensed) bilingual community cat assistant designed for apartment buildings and neighborhoods, built for **minimal cost** (Google Apps Script + Google Sheets + Gemini Flash / optional **Zero-AI** Google Form mode) and **full transparency** for all neighbors via a public read-only (**Viewer**) Google Sheet.
 
@@ -29,6 +29,7 @@
 
 ## Repository Structure
 - [`LICENSE`](LICENSE) — MIT License (2026)
+- [`NEIGHBOR_GUIDE.md`](NEIGHBOR_GUIDE.md) & [`GHID_VECINI.md`](GHID_VECINI.md) — Neighbor-friendly tutorial for sharing in the building WhatsApp group
 - [`config.template.json`](config.template.json) — Complete configuration template with fictional sample values
 - [`Code.gs`](Code.gs) — Single-file Google Apps Script backend (`doPost`, Zero-AI `onFormSubmit`, `curataDateNerelevante`, `verificaSiAnuntaPeGrup`, `setupSheets`)
 - [`prompts/misu_system_prompt_ro.txt`](prompts/misu_system_prompt_ro.txt) & [`prompts/misu_system_prompt_en.txt`](prompts/misu_system_prompt_en.txt) — Bilingual system prompts

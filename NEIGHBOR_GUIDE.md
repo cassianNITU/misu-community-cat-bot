@@ -1,0 +1,43 @@
+# Neighbor Guide — How to Use “Mișu” 🐾
+
+[Ghid în română](GHID_VECINI.md)
+
+**Mișu** is our building's community cat assistant. It helps us coordinate meals, food stock, the shared piggy bank, and vet visits — with **100% transparency** via a public read-only (*Viewer*) Google Sheet.
+
+---
+
+## 1. How to Talk to Mișu in the WhatsApp Group
+In the building group, Mișu stays quiet during normal neighbor conversations. To get a reply:
+1. Mention his name anywhere in the message: **`Mișu`**, **`Misu`**, or **`Mishu`**;
+2. Or **Reply** directly to one of Mișu's previous messages (`🐾 *Mișu:* ...`).
+
+> 💡 **Quick tip:** Send **`Mișu ajutor`** or **`Mișu help`** anytime for an instant summary and the live sheet link.
+
+---
+
+## 2. Example Messages
+
+### 🍗 Feeding (with Anti-Duplicate Protection)
+Mișu only logs a meal when you **confirm it already happened** (not on questions).
+- **From shared building stock (`Din_Casa`):** *"Mișu, i-am dat un plic din casă"* / *"Mișu, I gave him a pouch from home"*.
+- **Paid personally (`Bani_Proprii`):** *"Mișu, i-am dat bobițe din banii mei"* (logs the meal without touching shared stock or piggy bank).
+- **Questions:** *"Mișu, a mâncat azi?"* / *"Did Mișu eat today?"* (only checks the log).
+- **15-minute anti-duplicate:** if someone already fed him within the last 15 minutes, Mișu tells you who fed him so he doesn't get double-fed by mistake.
+
+### 💰 Donations & Piggy Bank
+- **Ask how to donate:** *"Mișu, cum pot să donez?"* (always displays the Revolut link & holder).
+- **Check balance & stock:** *"Mișu, câți bani mai sunt?"* / *"What's the stock?"*
+- **Only the authorized treasurer** can deduct shared budget expenses (`Buget_Bloc`) or confirm pending donations.
+
+### 🚶 When Mișu Is Out Wandering (or Back)
+- **Away:** *"Mișu e plecat la plimbare"* / *"Nu e pe la scară azi"* → pauses feeding alerts so the group isn't spammed.
+- **Back:** *"S-a întors Mișu, e la ușă!"* (or logging any confirmed feeding) → automatically resumes normal monitoring.
+
+### 🏥 Vet & Treatments
+- **Vet visit:** *"Mișu, am programat vet mâine"* / *"Vet visit done today"*.
+- **Daily treatment:** *"Mișu, i-am pus picăturile azi"* / *"Gave his pill today"*.
+
+---
+
+## 3. Public Transparency (Google Sheets)
+Every neighbor gets a **Viewer (read-only)** link to inspect `Jurnal_Hranire`, `Stoc_Hrana`, `Donatii_Bani` (permanent financial history), `Vizite_Vet` (permanent medical history), and `Tratamente_Vet`.

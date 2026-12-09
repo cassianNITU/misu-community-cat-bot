@@ -1,6 +1,6 @@
 # misu — Community Cat Bot 🐾
 
-[English version](README.en.md)
+[English version](README.en.md) • [**📖 Ghid rapid pentru vecini (pentru grupul WhatsApp)**](GHID_VECINI.md)
 
 **misu** este un bot open-source (licență MIT) creat pentru îngrijirea colectivă a pisoiului comunitar al unui bloc sau cartier, construit pentru **costuri minime** (Google Apps Script + Google Sheets + Gemini Flash / mod opțional **Zero-AI** cu Google Form) și **transparență completă** pentru toți vecinii printr-un Google Sheet public (**Viewer**).
 
@@ -29,6 +29,7 @@
 
 ## Structura repository-ului
 - [`LICENSE`](LICENSE) — Licență MIT (2026)
+- [`GHID_VECINI.md`](GHID_VECINI.md) & [`NEIGHBOR_GUIDE.md`](NEIGHBOR_GUIDE.md) — Tutorial simplu pentru vecinii din grupul de WhatsApp
 - [`config.template.json`](config.template.json) — Șablon complet de configurare cu date fictive
 - [`Code.gs`](Code.gs) — Backend-ul complet Google Apps Script (webhook `doPost`, mod Zero-AI `onFormSubmit`, `curataDateNerelevante`, `verificaSiAnuntaPeGrup`, `setupSheets`)
 - [`prompts/misu_system_prompt_ro.txt`](prompts/misu_system_prompt_ro.txt) & [`prompts/misu_system_prompt_en.txt`](prompts/misu_system_prompt_en.txt) — Prompturi de sistem bilingve
