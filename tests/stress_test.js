@@ -174,6 +174,8 @@ function createGasEnv(options = {}) {
     },
     Utilities: {
       sleep: () => {},
+      DigestAlgorithm: { SHA_256: 'SHA_256' },
+      computeDigest: (_alg, str) => Array.from(require('crypto').createHash('sha256').update(String(str)).digest()),
       formatDate: (d, tz, fmt) => {
         const dt = d instanceof RealDate ? d : new RealDate(d);
         const pad = (n) => String(n).padStart(2, '0');
@@ -846,8 +848,83 @@ runTest('19. Multimodal group photos: IGNORE unrelated, comment on cat + restore
   assert(mentionedPhoto.ok === true && mentionedPhoto.reply.includes('Mulțumesc'), 'Mentioned photo must bypass unmentioned cooldown');
 });
 
+runTest('20. Privacy: Script Properties overrides, masked User_IDs, & migrateSensitiveConfigToProperties', () => {
+  const env = createGasEnv();
+  env.ctx.setupSheets();
+
+  // Set custom values in Config sheet + pre-existing raw phone rows in logs
+  const cfgSheet = env.ss.getSheetByName('Config');
+  const cfgRows = cfgSheet.getDataRange().getValues();
+  for (let i = 1; i < cfgRows.length; i++) {
+    if (cfgRows[i][0] === 'Revolut_Link') cfgRows[i][1] = 'https://revolut.me/real_trezorier';
+    if (cfgRows[i][0] === 'Titular_Revolut') cfgRows[i][1] = 'Trezorier Real (Ap. 5)';
+    if (cfgRows[i][0] === 'ID_Autorizat_Pusculita') cfgRows[i][1] = '40799111222';
+  }
+  cfgSheet.getRange(1, 1, cfgRows.length, cfgRows[0].length).setValues(cfgRows);
+
+  env.ss.getSheetByName('Jurnal_Hranire').appendRow([
+    new Date(), '+40711222333', 'Vecin 1', 'Plicuri', 1, 'Din_Casa', true, 'Group', 'Test vechi'
+  ]);
+  env.ss.getSheetByName('Donatii_Bani').appendRow([
+    new Date(), '0722333444', 'Vecin 2', 'Donatie', 50, 'RON', 'Revolut', 'Test donatie veche'
+  ]);
+  env.ss.getSheetByName('Limite_Zi').appendRow([
+    '2026-12-09', '40733444555', 'Vecin 3', 2, new Date()
+  ]);
+
+  // Run migration
+  const mig = env.ctx.migrateSensitiveConfigToProperties();
+  assert(mig && mig.ok === true, 'Migration must succeed');
+  assert(env.scriptProps.REVOLUT_LINK === 'https://revolut.me/real_trezorier', 'REVOLUT_LINK migrated to Script Properties');
+  assert(env.scriptProps.TITULAR_REVOLUT === 'Trezorier Real (Ap. 5)', 'TITULAR_REVOLUT migrated to Script Properties');
+  assert(env.scriptProps.ID_AUTORIZAT_PUSCULITA === '40799111222', 'ID_AUTORIZAT_PUSCULITA migrated to Script Properties');
+
+  // Verify Config sheet is redacted
+  const afterCfg = cfgSheet.getDataRange().getValues();
+  const cfgMap = Object.fromEntries(afterCfg.slice(1).map(r => [r[0], r[1]]));
+  assert(cfgMap.Revolut_Link === '[Privat — Script Properties]', 'Config Revolut_Link redacted');
+  assert(cfgMap.Titular_Revolut === '[Privat — Script Properties]', 'Config Titular_Revolut redacted');
+  assert(cfgMap.ID_Autorizat_Pusculita === '[Privat — Script Properties]', 'Config ID_Autorizat_Pusculita redacted');
+
+  // Verify pre-existing rows in Sheet are masked (usr_...)
+  const feedRow = env.ss.getSheetByName('Jurnal_Hranire').getDataRange().getValues()[1];
+  const donRow = env.ss.getSheetByName('Donatii_Bani').getDataRange().getValues()[1];
+  const limRow = env.ss.getSheetByName('Limite_Zi').getDataRange().getValues()[1];
+  assert(/^usr_[0-9a-f]{8}$/.test(feedRow[1]), 'Pre-existing Jurnal_Hranire User_ID must be masked: ' + feedRow[1]);
+  assert(/^usr_[0-9a-f]{8}$/.test(donRow[1]), 'Pre-existing Donatii_Bani User_ID must be masked: ' + donRow[1]);
+  assert(/^usr_[0-9a-f]{8}$/.test(limRow[1]), 'Pre-existing Limite_Zi User_ID must be masked: ' + limRow[1]);
+
+  // Verify new HRANIRE + DONATIE write masked User_IDs AND DONATIE still exposes migrated Revolut details
+  env.setGeminiResponder(() => ({
+    intent: 'DONATIE',
+    actiune_confirmata: true,
+    suma_ron: 30,
+    reply: 'Mulțumim pentru donație!'
+  }));
+  const donRes = env.post({ text: 'Mișu, am donat 30 lei', senderId: '0744555666', senderName: 'Elena', isGroup: true });
+  assert(donRes.reply.includes('revolut.me/real_trezorier') && donRes.reply.includes('Trezorier Real'), 'Migrated Revolut details must be used from Script Properties');
+  const donRows = env.ss.getSheetByName('Donatii_Bani').getDataRange().getValues();
+  const newDonUid = donRows[donRows.length - 1][1];
+  assert(/^usr_[0-9a-f]{8}$/.test(newDonUid) && !String(newDonUid).includes('0744555666'), 'New Donatii_Bani row must mask User_ID: ' + newDonUid);
+
+  // Verify authorization STILL works in memory using raw senderId against Script Properties ID_AUTORIZAT_PUSCULITA
+  env.setGeminiResponder(() => ({
+    intent: 'CUMPARATURA',
+    actiune_confirmata: true,
+    tip_hrana: 'Plicuri',
+    cantitate: 10,
+    sursa_plata: 'Buget_Bloc',
+    suma_ron: 45,
+    reply: 'Am scăzut din pușculița blocului!'
+  }));
+  const authRes = env.post({ text: 'Mișu, am luat 10 plicuri cu 45 lei din bugetul blocului', senderId: '+40799111222', senderName: 'Trezorier', isGroup: true });
+  const lastDonRow = env.ss.getSheetByName('Donatii_Bani').getDataRange().getValues().slice(-1)[0];
+  assert(authRes.ok === true && authRes.este_autorizat_pusculita === true && Number(lastDonRow[4]) === -45, 'Treasurer raw senderId must authorize Buget_Bloc via Script Properties');
+  assert(/^usr_[0-9a-f]{8}$/.test(lastDonRow[1]), 'Authorized Buget_Bloc row must still mask User_ID in Sheet');
+});
+
 if (failures.length > 0) {
   console.error('\nTOTAL FAILURES:', failures.length);
   process.exit(1);
 }
-console.log('\nALL 19 STRESS TEST SUITES PASSED!');
+console.log('\nALL 20 STRESS TEST SUITES PASSED!');

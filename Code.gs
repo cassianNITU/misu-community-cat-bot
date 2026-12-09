@@ -17,6 +17,9 @@
  * - BOT_PHONE_NUMBER     (optional bot phone/ID to prevent self-reply loops)
  * - WEBHOOK_SECRET       (optional shared secret checked on doPost via ?secret= or JSON secret)
  * - WEBHOOK_VERIFY_TOKEN (optional verify token for Meta GET hub.verify_token)
+ * - ID_AUTORIZAT_PUSCULITA (recommended private override for Config key)
+ * - REVOLUT_LINK           (optional private override for Config key)
+ * - TITULAR_REVOLUT        (optional private override for Config key)
  */
 
 const SHEET_TABS = {
@@ -1041,7 +1044,7 @@ function handleConfirmedFeeding_(ss, cfg, opts) {
 
   hrSheet.appendRow([
     now,
-    opts.senderId,
+    maskUserId_(opts.senderId),
     opts.senderName,
     opts.foodType,
     opts.quantity,
@@ -1140,7 +1143,7 @@ function logDonationEntry_(ss, entry) {
   const donSheet = ss.getSheetByName(SHEET_TABS.DONATII);
   donSheet.appendRow([
     new Date(),
-    entry.senderId,
+    maskUserId_(entry.senderId),
     entry.senderName,
     entry.tipMiscare,
     entry.sumaRon,
@@ -1226,8 +1229,8 @@ function adjustStock_(ss, element, delta, updatedBy) {
 function checkAndIncrementDailyLimit_(ss, senderId, senderName, cfg) {
   const maxPerDay = toNumber_(cfg.limita_mesaje_zi_user, 12);
   const todayStr = formatDate_(new Date());
-  const normId = normalizeId_(senderId) || String(senderId || 'anon');
-  const cacheKey = 'lim_' + todayStr + '_' + normId;
+  const maskedId = maskUserId_(senderId) || 'anon';
+  const cacheKey = 'lim_' + todayStr + '_' + maskedId;
 
   // Fast CacheService short-circuit when user already hit daily limit (0 Sheet reads)
   const cachedCount = getCacheValue_(cacheKey);
@@ -1249,7 +1252,7 @@ function checkAndIncrementDailyLimit_(ss, senderId, senderName, cfg) {
     for (let r = data.length - 1; r >= 1; r--) {
       const rowDate = formatDate_(parseDate_(data[r][0]) || data[r][0]);
       const rowId = String(data[r][1]);
-      if (rowDate === todayStr && rowId === normId) {
+      if (rowDate === todayStr && rowId === maskedId) {
         const count = toNumber_(data[r][3], 0);
         if (count >= maxPerDay) {
           putCacheValue_(cacheKey, String(count), 21600);
@@ -1262,7 +1265,7 @@ function checkAndIncrementDailyLimit_(ss, senderId, senderName, cfg) {
       }
     }
 
-    limSheet.appendRow([todayStr, normId, senderName || normId, 1, new Date()]);
+    limSheet.appendRow([todayStr, maskedId, senderName || maskedId, 1, new Date()]);
     putCacheValue_(cacheKey, '1', 21600);
     return { allowed: true, count: 1, limit: maxPerDay };
   } finally {
@@ -1503,21 +1506,134 @@ function setProp_(key, val) {
 function loadConfig_(ss) {
   const cfg = Object.assign({}, DEFAULT_CONFIG);
   const cfgSheet = ss.getSheetByName(SHEET_TABS.CONFIG);
-  if (!cfgSheet || cfgSheet.getLastRow() <= 1) return cfg;
+  if (cfgSheet && cfgSheet.getLastRow() > 1) {
+    const data = cfgSheet.getDataRange().getValues();
+    for (let r = 1; r < data.length; r++) {
+      const rawKey = String(data[r][0] || '').trim();
+      if (!rawKey) continue;
+      const key = rawKey.toLowerCase();
+      const val = data[r][1];
+      const valStr = String(val || '').trim();
+      if (valStr.indexOf('[Privat') === 0 || valStr.indexOf('[Mutat') === 0) {
+        continue;
+      }
+      if (key === 'bot_name_variants') {
+        cfg[key] = valStr.split(',').map(function(s) { return s.trim(); }).filter(Boolean);
+      } else if (val !== '' && val !== null && val !== undefined) {
+        cfg[key] = val;
+      }
+    }
+  }
 
-  const data = cfgSheet.getDataRange().getValues();
-  for (let r = 1; r < data.length; r++) {
-    const rawKey = String(data[r][0] || '').trim();
-    if (!rawKey) continue;
-    const key = rawKey.toLowerCase();
-    const val = data[r][1];
-    if (key === 'bot_name_variants') {
-      cfg[key] = String(val).split(',').map(function(s) { return s.trim(); }).filter(Boolean);
-    } else if (val !== '' && val !== null && val !== undefined) {
-      cfg[key] = val;
+  // Private Script Properties always override Config tab for sensitive values
+  const propOverrides = {
+    ID_AUTORIZAT_PUSCULITA: 'id_autorizat_pusculita',
+    REVOLUT_LINK: 'revolut_link',
+    TITULAR_REVOLUT: 'titular_revolut',
+    NOTA_DONATIE: 'nota_donatie',
+    LINK_SHEET_PUBLIC: 'link_sheet_public',
+    LINK_GHID_VECINI: 'link_ghid_vecini'
+  };
+  const overrideKeys = Object.keys(propOverrides);
+  for (let i = 0; i < overrideKeys.length; i++) {
+    const pKey = overrideKeys[i];
+    const pVal = getProp_(pKey, '');
+    if (pVal) {
+      cfg[propOverrides[pKey]] = pVal;
     }
   }
   return cfg;
+}
+
+/**
+ * Deterministically masks phone numbers / sender IDs before writing to Google Sheets
+ * so no neighbor phone numbers are exposed in the public Viewer sheet.
+ */
+function maskUserId_(rawId) {
+  const str = String(rawId || '').trim();
+  if (!str) return '';
+  if (str.indexOf('usr_') === 0) return str;
+  const norm = normalizeId_(str) || str.toLowerCase();
+  const salt = getProp_('WEBHOOK_SECRET', 'misu-privacy');
+  const input = norm + '|' + salt;
+
+  let hex = '';
+  if (typeof Utilities !== 'undefined' && typeof Utilities.computeDigest === 'function') {
+    const bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, input);
+    for (let i = 0; i < 4; i++) {
+      const b = (bytes[i] + 256) % 256;
+      hex += ('0' + b.toString(16)).slice(-2);
+    }
+  } else {
+    let h = 2166136261;
+    for (let i = 0; i < input.length; i++) {
+      h ^= input.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    hex = (h >>> 0).toString(16);
+    while (hex.length < 8) hex = '0' + hex;
+  }
+  return 'usr_' + hex;
+}
+
+/**
+ * One-time privacy migration: moves sensitive Config values (ID_Autorizat_Pusculita,
+ * Revolut_Link, Titular_Revolut) into private Script Properties, redacts them in the
+ * Config tab, and masks any existing raw phone numbers in User_ID columns.
+ */
+function migrateSensitiveConfigToProperties() {
+  const ss = getSpreadsheet_();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(5000);
+  try {
+    const keyMap = {
+      id_autorizat_pusculita: { prop: 'ID_AUTORIZAT_PUSCULITA', placeholder: DEFAULT_CONFIG.id_autorizat_pusculita },
+      revolut_link: { prop: 'REVOLUT_LINK', placeholder: DEFAULT_CONFIG.revolut_link },
+      titular_revolut: { prop: 'TITULAR_REVOLUT', placeholder: DEFAULT_CONFIG.titular_revolut }
+    };
+    const migratedKeys = [];
+    const cfgSheet = ss.getSheetByName(SHEET_TABS.CONFIG);
+    if (cfgSheet && cfgSheet.getLastRow() > 1) {
+      const data = cfgSheet.getDataRange().getValues();
+      for (let r = 1; r < data.length; r++) {
+        const keyLower = String(data[r][0] || '').trim().toLowerCase();
+        const spec = keyMap[keyLower];
+        if (!spec) continue;
+        const valStr = String(data[r][1] || '').trim();
+        if (valStr && valStr !== spec.placeholder && valStr.indexOf('[Privat') !== 0) {
+          setProp_(spec.prop, valStr);
+          migratedKeys.push(spec.prop);
+        }
+        if (valStr.indexOf('[Privat') !== 0) {
+          cfgSheet.getRange(r + 1, 2).setValue('[Privat — Script Properties]');
+        }
+      }
+    }
+
+    const maskedCounts = {};
+    const targetTabs = [SHEET_TABS.HRANIRE, SHEET_TABS.DONATII, SHEET_TABS.LIMITE_ZI];
+    for (let t = 0; t < targetTabs.length; t++) {
+      const tabName = targetTabs[t];
+      const sh = ss.getSheetByName(tabName);
+      if (!sh || sh.getLastRow() <= 1) continue;
+      const rows = sh.getDataRange().getValues();
+      let changed = 0;
+      for (let r = 1; r < rows.length; r++) {
+        const uid = String(rows[r][1] || '').trim();
+        if (uid && uid.indexOf('usr_') !== 0) {
+          sh.getRange(r + 1, 2).setValue(maskUserId_(uid));
+          changed++;
+        }
+      }
+      maskedCounts[tabName] = changed;
+    }
+
+    const summary = { ok: true, migratedProperties: migratedKeys, maskedRows: maskedCounts };
+    Logger.log('Privacy migration completed: ' + JSON.stringify(summary));
+    return summary;
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 /**

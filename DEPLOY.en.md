@@ -23,7 +23,8 @@ Follow these steps to deploy **misu** in under 15 minutes with minimal or zero r
    - `Titular_Revolut`: account holder name (replace `Ion Popescu (Ap. 12)`)
    - `ID_Autorizat_Pusculita`: normalized phone/ID of the authorized treasurer, e.g. `407xxxxxxxx` (replace `40700000000`)
    - `Link_Sheet_Public`: the Spreadsheet's **Viewer** share URL
-2. In Apps Script, go to **Project Settings (⚙️) → Script Properties** and add:
+2. **Recommended Privacy (for public Viewer Sheets):** So personal phone numbers and Revolut details are not exposed in the public `Config` tab, run `migrateSensitiveConfigToProperties()` once in the Apps Script editor (or set `ID_AUTORIZAT_PUSCULITA`, `REVOLUT_LINK`, `TITULAR_REVOLUT` directly in **Project Settings (⚙️) → Script Properties**). This keeps `[Privat — Script Properties]` in `Config` and pseudonymizes `User_ID` columns (`usr_xxxxxxxx`).
+3. In Apps Script, go to **Project Settings (⚙️) → Script Properties** and add:
    - `GEMINI_API_KEY`: Google AI Studio API key (optional if using Zero-AI mode only)
    - `GEMINI_MODEL`: `gemini-3.5-flash-lite` (optional, default)
    - `SHEET_ID`: Spreadsheet ID (optional when container-bound)

@@ -44,13 +44,15 @@ You can auto-create every tab with headers and default rows by running `setupShe
 | `Pastreaza_Istoric_Financiar` | `TRUE` | Always preserve `Donatii_Bani` |
 | `Pastreaza_Istoric_Medical` | `TRUE` | Always preserve `Vizite_Vet` and `Tratamente_Vet` |
 
+> **Public Sheet Privacy:** Sensitive keys (`Revolut_Link`, `Titular_Revolut`, `ID_Autorizat_Pusculita`) can be stored privately in **Apps Script → Project Settings → Script Properties** (`REVOLUT_LINK`, `TITULAR_REVOLUT`, `ID_AUTORIZAT_PUSCULITA`), keeping `[Privat — Script Properties]` in the public `Config` tab (automated via `migrateSensitiveConfigToProperties()`). Additionally, neighbor phone numbers (`User_ID`) logged to `Jurnal_Hranire`, `Donatii_Bani`, and `Limite_Zi` are automatically pseudonymized (`usr_xxxxxxxx`).
+
 ---
 
 ## 2. `Jurnal_Hranire` Tab
 | Column | Type | Description |
 |---|---|---|
 | `Timestamp` | Date/Time | Entry timestamp |
-| `User_ID` | Text | Normalized neighbor phone/ID |
+| `User_ID` | Text | Pseudonymized neighbor ID (`usr_xxxxxxxx`) |
 | `Nume_Vecin` | Text | Display name |
 | `Tip_Hrana` | Text | `Plicuri`, `Bobite_Kg`, `Apa`, `Altceva` |
 | `Cantitate` | Number | Reported quantity |

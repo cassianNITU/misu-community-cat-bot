@@ -23,7 +23,8 @@ Acest ghid explică pas cu pas cum pui în funcțiune botul **misu** în mai pu�
    - `Titular_Revolut`: numele afișat la donații (înlocuiește `Ion Popescu (Ap. 12)`)
    - `ID_Autorizat_Pusculita`: numărul de telefon normalizat al trezorierului, ex. `407xxxxxxxx` (înlocuiește `40700000000`)
    - `Link_Sheet_Public`: link-ul cu permisiune **Viewer** al Spreadsheet-ului
-2. În Apps Script, mergi la **Project Settings (⚙️) → Script Properties** și adaugă:
+2. **Confidențialitate recomandată (pentru Sheet public):** Pentru ca numărul de telefon și datele Revolut să nu fie vizibile în tab-ul public `Config`, rulează o singură dată funcția `migrateSensitiveConfigToProperties()` din editorul Apps Script (sau setează direct în **Project Settings (⚙️) → Script Properties** cheile `ID_AUTORIZAT_PUSCULITA`, `REVOLUT_LINK`, `TITULAR_REVOLUT`). Astfel, `Config` rămâne cu `[Privat — Script Properties]`, iar toate `User_ID`-urile noi și vechi din jurnal sunt pseudonimizate (`usr_xxxxxxxx`).
+3. În Apps Script, mergi la **Project Settings (⚙️) → Script Properties** și adaugă:
    - `GEMINI_API_KEY`: cheia API din Google AI Studio (opțională dacă folosești doar modul Zero-AI)
    - `GEMINI_MODEL`: `gemini-3.5-flash-lite` (opțional, implicit)
    - `SHEET_ID`: ID-ul Spreadsheet-ului (opțional dacă scriptul este legat direct de Sheet)

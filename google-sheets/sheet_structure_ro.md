@@ -44,13 +44,15 @@ Poți crea toate tab-urile automat rulând funcția `setupSheets()` din `Code.gs
 | `Pastreaza_Istoric_Financiar` | `TRUE` | Păstrează permanent istoricul din `Donatii_Bani` |
 | `Pastreaza_Istoric_Medical` | `TRUE` | Păstrează permanent istoricul din `Vizite_Vet` și `Tratamente_Vet` |
 
+> **Confidențialitate (Sheet public):** Cheile sensibile (`Revolut_Link`, `Titular_Revolut`, `ID_Autorizat_Pusculita`) pot fi mutate din `Config` în **Apps Script → Project Settings → Script Properties** (`REVOLUT_LINK`, `TITULAR_REVOLUT`, `ID_AUTORIZAT_PUSCULITA`), lăsând `[Privat — Script Properties]` în tab-ul public `Config` (automat prin funcția `migrateSensitiveConfigToProperties()`). Totodată, numerele de telefon (`User_ID`) scrise de bot în `Jurnal_Hranire`, `Donatii_Bani` și `Limite_Zi` sunt mascate automat cu hash (`usr_xxxxxxxx`).
+
 ---
 
 ## 2. Tab `Jurnal_Hranire`
 | Coloană | Tip | Descriere |
 |---|---|---|
 | `Timestamp` | Dată/Oră | Momentul înregistrării |
-| `User_ID` | Text | Telefon/ID normalizat al vecinului |
+| `User_ID` | Text | Identificator pseudonimizat al vecinului (`usr_xxxxxxxx`) |
 | `Nume_Vecin` | Text | Numele afișat |
 | `Tip_Hrana` | Text | `Plicuri`, `Bobite_Kg`, `Apa`, `Altceva` |
 | `Cantitate` | Număr | Cantitatea raportată |
