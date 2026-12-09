@@ -63,6 +63,7 @@ function createGasEnv(options = {}) {
       return this.setValues([[v]]);
     }
     setFontWeight() { return this; }
+    setBackground() { return this; }
   }
 
   class MockSheet {
@@ -711,34 +712,54 @@ runTest('15. 0-token HELP shortcut (misu ajutor / comenzi / ce stii sa faci)', (
   assert(env.geminiCallCount() === 2, 'Guide shortcut must not call Gemini');
 });
 
-runTest('16. STATUS_PREZENTA: Plecat pauses feeding watchdog; HRANIRE or return restores Prezent', () => {
+runTest('16. STATUS_PREZENTA: Despre_Misu live row, 0-token chat status, DM->group broadcast, & 24h away check-in', () => {
   const env = createGasEnv({ startTime: '2026-12-08T12:00:00' });
   env.ctx.setupSheets();
+  const despre = env.ss.insertSheet('Despre_Misu');
+  despre.getRange(1, 1, 2, 1).setValues([['Mișu — Pisoiul nostru comunitar 🐾'], ['Ghid vecini']]);
 
-  // Seed meal
+  // Seed meal -> Despre_Misu Row 3 shows Prezent
   env.ctx.handleConfirmedFeeding_(env.ss, env.ctx.loadConfig_(env.ss), {
     senderId: '0711111111', senderName: 'Ana', foodType: 'Plicuri', quantity: 1, paymentSource: 'Din_Casa', channel: 'Chat'
   });
+  assert(despre.getRange(3, 2).getValues()[0][0].includes('Prezent'), 'Despre_Misu row 3 must show Prezent initially');
+  assert(despre.getRange(1, 1).getValues()[0][0] === 'Mișu — Pisoiul nostru comunitar 🐾', 'Despre_Misu A1 title must be untouched');
 
-  // Neighbor reports Mișu is away wandering ("nu e pe la scară, a plecat la plimbare")
+  // Neighbor reports Mișu is away wandering in private DM -> emits groupBroadcast + updates Despre_Misu!
+  const gemBefore = env.geminiCallCount();
   env.setGeminiResponder(() => ({ intent: 'STATUS_PREZENTA', actiune_confirmata: true, prezent: false, reply: '' }));
-  const awayRes = env.post({ text: 'Mișu nu e pe la scară, a plecat la plimbare prin cartier', senderId: '0722222222', senderName: 'Vlad', isGroup: true });
+  const awayRes = env.post({ text: 'Mișu nu e pe la scară, a plecat la plimbare prin cartier', senderId: '0722222222', senderName: 'Vlad', isGroup: false });
   assert(awayRes.ok === true && awayRes.reply.includes('plecat la plimbare'), 'Should confirm Plecat status: ' + awayRes.reply);
+  assert(awayRes.groupBroadcast && awayRes.groupBroadcast.includes('Vlad') && awayRes.groupBroadcast.includes('plecat la plimbare'), 'Private DM away report must emit groupBroadcast');
+  const rowAway = despre.getRange(3, 1, 1, 5).getValues()[0];
+  assert(rowAway[0] === 'Status Live:' && rowAway[1].includes('Plecat') && rowAway[3].includes('Vlad'), 'Despre_Misu row 3 must sync Plecat live: ' + JSON.stringify(rowAway));
 
-  // Advance 20 hours -> watchdog MUST stay paused while Plecat!
+  // Advance 21 hours (< 24h) -> feeding watchdog AND 24h away check-in must both stay silent!
   env.setNow('2026-12-09T09:00:00');
   const alertWhileAway = env.ctx.verificaSiAnuntaPeGrup();
-  assert(alertWhileAway.sent === false && alertWhileAway.reason === 'nothing_to_announce', 'Watchdog must pause while Plecat');
+  assert(alertWhileAway.sent === false && alertWhileAway.reason === 'nothing_to_announce', 'Watchdog must pause while Plecat < 24h');
 
-  // Question ("e plecat Mișu?") must NOT change state
-  env.setGeminiResponder(() => ({ intent: 'STATUS_PREZENTA', actiune_confirmata: false, reply: '' }));
+  // 0-token chat queries ("Mișu, unde e? E plecat?" and "Mișu status") return Plecat + Vlad at 0 Gemini calls!
+  const callsBeforeQ = env.geminiCallCount();
   const qRes = env.post({ text: 'Mișu, unde e? E plecat?', senderId: '0733333333', senderName: 'Maria', isGroup: true });
-  assert(qRes.reply.includes('plecat la plimbare') && qRes.reply.includes('Vlad'), 'Status query should report Vlad marked him away: ' + qRes.reply);
+  const statRes = env.post({ text: 'Mișu status', senderId: '0733333333', senderName: 'Maria', isGroup: true });
+  assert(env.geminiCallCount() === callsBeforeQ, '0-token status shortcuts must consume 0 Gemini calls');
+  assert(qRes.reply.includes('Plecat la plimbare') && qRes.reply.includes('Vlad'), 'Status query should report Vlad marked him away: ' + qRes.reply);
+  assert(statRes.reply.includes('Plecat la plimbare') && statRes.reply.includes('Stoc:'), 'Status shortcut must include live presence + stock: ' + statRes.reply);
 
-  // Neighbor reports Mișu returned ("s-a întors la ușă")
+  // Advance past 24h (>= 12:00 next day, min_ore_intre_proactive elapsed) -> 24h check-in fires once!
+  env.setNow('2026-12-09T12:10:00');
+  const checkin24h = env.ctx.verificaSiAnuntaPeGrup();
+  assert(checkin24h.sent === true && checkin24h.message.includes('apare plecat') && checkin24h.message.includes('Vlad'), '24h away check-in must fire: ' + checkin24h.message);
+  env.setNow('2026-12-09T19:00:00');
+  const noSpamCheckin = env.ctx.verificaSiAnuntaPeGrup();
+  assert(noSpamCheckin.sent === false && noSpamCheckin.reason === 'nothing_to_announce', '24h away check-in must not repeat within 24h');
+
+  // Neighbor reports Mișu returned -> restores Prezent in memory + Despre_Misu row 3
   env.setGeminiResponder(() => ({ intent: 'STATUS_PREZENTA', actiune_confirmata: true, prezent: true, reply: '' }));
   const backRes = env.post({ text: 'S-a întors Mișu, e la ușă!', senderId: '0733333333', senderName: 'Maria', isGroup: true });
   assert(backRes.reply.includes('întors') && env.ctx.getPresenceState_().state === 'Prezent', 'Should restore Prezent state');
+  assert(despre.getRange(3, 2).getValues()[0][0].includes('Prezent') && despre.getRange(3, 4).getValues()[0][0].includes('Maria'), 'Despre_Misu row 3 must flip back to Prezent');
 });
 
 runTest('17. Sentence truncation improvements: ellipses, bare links, newlines & lowStockNote survival', () => {

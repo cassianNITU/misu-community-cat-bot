@@ -54,15 +54,15 @@ Mișu înregistrează o masă **doar când confirmi clar că i-ai dat deja** (nu
 
 ---
 
-### 🚶 Când Mișu e plecat la plimbare (sau s-a întors)
-Fiind pisoi comunitar, Mișu mai pleacă prin cartier. Ca să nu trimită alerte de mâncare degeaba când nu e la scară:
+### 🚶 Când Mișu e plecat la plimbare (tracking live în Google Sheet & Chat)
+Fiind pisoi comunitar, Mișu mai pleacă prin cartier. Starea lui (`🟢 Prezent la scară` / `🚶 Plecat la plimbare`, ora și cine a raportat) apare **live** atât în capul primului tab **`Despre_Misu` (rândul 3)** din Google Sheet, cât și în chat:
 - **Când nu e prin preajmă:**
   - *„Mișu e plecat la plimbare.”* / *„Nu e pe la scară azi.”* / *„Nu l-am văzut de ieri.”*
-  > Pune automat pe pauză alertele de nehrănire.
+  > Actualizează instant statusul live în `Despre_Misu`, pune pe pauză alertele de nehrănire (iar dacă îi scrii botului în privat, anunță automat și pe grup!). După **24 de ore** de `Plecat`, botul întreabă o dată pe zi în chat dacă l-a văzut cineva.
 - **Când revine:**
-  - *„S-a întors Mișu, e la ușă!”* / *„A apărut la scară.”* *(sau orice hrănire confirmată îl trece automat înapoi pe **Prezent**)*
-- **Verificare rapidă:**
-  - *„Mișu, unde e? E plecat?”*
+  - *„S-a întors Mișu, e la ușă!”* / *„A apărut la scară.”* *(plus orice hrănire confirmată sau **poză cu Mișu** postată pe grup îl trece automat înapoi pe **🟢 Prezent**)*
+- **Verificare rapidă în chat (instant, 0 tokeni):**
+  - *„Mișu status”* / *„Mișu, unde e? E plecat?”* / *„Mișu, care e situația?”*
 
 ---
 
@@ -85,7 +85,7 @@ Pe lângă răspunsurile la mesaje, Mișu poate trimite automat alerte pe grup c
 - **Limită anti-spam:** Maxim **2 anunțuri proactive pe zi** și cel puțin **6 ore** între două alerte.
 
 **Ce monitorizează și când anunță:**
-1. **Pauză lungă fără masă (`≥ 14 ore`):** Dacă au trecut 14 ore de la ultima hrănire confirmată, întreabă **o singură dată** dacă l-a văzut cineva pe la scară sau dacă e plecat la plimbare *(se pune automat pe pauză dacă îi spuneți că e **Plecat** și nu repetă mesajul)*.
+1. **Pauză lungă fără masă (`≥ 14 ore`) & verificare la `24h` de `Plecat`:** Dacă au trecut 14 ore de la ultima hrănire confirmată, întreabă **o singură dată** dacă l-a văzut cineva *(se pune automat pe pauză dacă îi spuneți că e **Plecat**, iar dacă rămâne plecat peste **24h**, face cel mult o verificare blândă pe zi în chat)*.
 2. **Stoc mic de hrană:** Anunță când rezervele din casă ajung la **≤ 5 plicuri** sau **≤ 1 kg bobițe** *(și adaugă o notă scurtă și după ultima masă din casă)*.
 3. **Programări la veterinar:** Amintește cu **2 zile înainte** (și până la 2 zile după data programată) cât timp vizita apare `Programata`.
 4. **Tratamente programate și active:** dacă urmează să înceapă un tratament (cu `1–2` zile înainte) sau există doze scadente azi (`Zilnic`, `la 12h` etc.) până la `Data_Sfarsit`, trimite reminder automat *(pauzat cât timp e **Plecat**, și se oprește imediat când spuneți că s-a finalizat)*.
@@ -95,6 +95,7 @@ Pe lângă răspunsurile la mesaje, Mișu poate trimite automat alerte pe grup c
 
 ## 4. Ce găsești în tabelul public (Google Sheets)
 Toți vecinii au link de **Viewer (Doar citire)** — nimeni nu poate modifica manual datele din tabel, în afară de administrator/bot:
+0. **`Despre_Misu` (rândul 3 — Status Live)** — arată instant dacă Mișu e **`🟢 Prezent la scară`** sau **`🚶 Plecat la plimbare`**, de când și cine a raportat.
 1. **`Jurnal_Hranire`** — cine, când și ce i-a dat lui Mișu.
 2. **`Stoc_Hrana`** — câte plicuri și kg de bobițe mai avem.
 3. **`Vizite_Vet`** — programări și vizite la cabinet (istoricul medical se păstrează permanent).

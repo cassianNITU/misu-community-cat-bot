@@ -40,9 +40,11 @@ Mișu only logs a meal when you **confirm it already happened** (not on question
 - **Important trust request:** please make sure money withdrawn from the Group Pocket goes **strictly toward what Mișu needs** (food, supplies, vet visits, medication). Whenever you restock his shared box (from the Pocket or out of pocket), drop a quick message or photo in the group (e.g., *"Mișu, I added 6 pouches to stock"*) so `Stoc_Hrana` stays accurate!
 - **How to request access:** write *"Mișu, vreau acces în Group Pocket — tag-ul meu e @revtag"* (or ask in English). Mișu notifies the admin by email and reminds you to share your **Revolut tag (`@revtag`)** + phone number and enable *Profile → Privacy → Make me discoverable* in Revolut.
 
-### 🚶 When Mișu Is Out Wandering (or Back)
-- **Away:** *"Mișu e plecat la plimbare"* / *"Nu e pe la scară azi"* → pauses feeding alerts so the group isn't spammed.
-- **Back:** *"S-a întors Mișu, e la ușă!"* (or logging any confirmed feeding) → automatically resumes normal monitoring.
+### 🚶 When Mișu Is Out Wandering (Live in Google Sheets & Chat)
+Mișu's live status (`🟢 Prezent la scară` / `🚶 Plecat la plimbare`, timestamp, and reporter) updates automatically in **row 3 of `Despre_Misu`** (first tab in Google Sheets) and in chat:
+- **Away:** *"Mișu e plecat la plimbare"* / *"Nu e pe la scară azi"* → switches `Despre_Misu` to `Plecat`, pauses feeding alerts (and broadcasts to the group if reported via private DM). If he stays away **≥ 24h**, Mișu sends at most one daily group check-in.
+- **Back:** *"S-a întors Mișu, e la ușă!"* (or logging any confirmed feeding / posting a **photo of Mișu**) → automatically flips both `Despre_Misu` and chat status back to **Prezent**.
+- **Instant chat check:** *"Mișu status"* / *"Mișu, unde e? E plecat?"* / *"Mișu, care e situația?"*
 
 ### 🏥 Vet & Treatments
 - **Schedule, update, complete, or cancel visits (or send receipt/Rx photo):**
@@ -61,7 +63,7 @@ In addition to replying to messages, Mișu can post automatic group reminders wh
 - **Anti-spam cap:** At most **2 proactive alerts per day**, spaced at least **6 hours** apart.
 
 **What triggers an alert:**
-1. **Long gap without a meal (`≥ 14 hours`):** If 14 hours pass without a confirmed feeding, Mișu asks **once** whether anyone has seen him or if he is out wandering *(automatically paused while marked **Plecat** / away, and never spams twice for the same meal)*.
+1. **Long gap without a meal (`≥ 14 hours`) & 24h away check-in:** If 14 hours pass without a confirmed feeding, Mișu asks **once** whether anyone has seen him *(paused while marked **Plecat** / away, with at most one gentle daily check-in if he stays away ≥ 24h)*.
 2. **Low food stock:** Alerts when shared stock drops to **≤ 5 pouches** or **≤ 1 kg kibble** *(also appends a brief note after a `Din_Casa` feeding)*.
 3. **Upcoming vet visits:** Reminds starting **2 days before** (and up to 2 days past) while status is `Programata`.
 4. **Upcoming & active treatments:** alerts `1–2` days before a scheduled treatment starts and reminds when doses are due (`Zilnic`, `la 12h`, etc.) through `Data_Sfarsit` *(paused while marked **Plecat**, and stopped once marked `Finalizat`)*.
@@ -70,4 +72,4 @@ In addition to replying to messages, Mișu can post automatic group reminders wh
 ---
 
 ## 4. Public Transparency (Google Sheets)
-Every neighbor gets a **Viewer (read-only)** link to inspect `Jurnal_Hranire`, `Stoc_Hrana`, `Vizite_Vet` (permanent medical history), and `Tratamente_Vet`.
+Every neighbor gets a **Viewer (read-only)** link to inspect `Despre_Misu` (live `Prezent`/`Plecat` banner on row 3), `Jurnal_Hranire`, `Stoc_Hrana`, `Vizite_Vet` (permanent medical history), and `Tratamente_Vet`.

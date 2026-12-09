@@ -216,6 +216,17 @@ function doPost(e) {
       });
     }
 
+    if (isStatusShortcut_(text, cfg.bot_name_variants)) {
+      const quickReply = buildQuickStatusText_(ss, cfg, lang);
+      maybeSendReply_(incoming, quickReply);
+      return jsonResponse_({
+        ok: true,
+        intent: 'STATUS',
+        tokensUsed: 0,
+        reply: quickReply
+      });
+    }
+
     const isAdmin = isAuthorizedAdmin_(incoming.senderId);
 
     // 4) Call Gemini only after passing all 0-token filters
@@ -247,13 +258,16 @@ function doPost(e) {
       return jsonResponse_({ ok: true, ignored: true, reason: 'image_not_relevant' });
     }
 
-    if (aiResult.pisica_detectata === true && getPresenceState_().state === 'Plecat') {
-      setPresenceState_(true, incoming.senderName, 'Poză pe grup');
+    const prevPresenceState = getPresenceState_().state;
+
+    if (aiResult.pisica_detectata === true && prevPresenceState === 'Plecat') {
+      setPresenceState_(true, incoming.senderName, 'Poză pe grup', ss);
       clearWatchdogAlerted_();
     }
 
     const finalReply = executeActionAndBuildReply_(ss, cfg, incoming, aiResult, isAdmin, lang);
     const boundedReply = enforceReplyConstraints_(finalReply, cfg, incoming.isGroup, lang, aiIntent);
+    const nextPresenceState = getPresenceState_().state;
 
     if (isUnmentionedGroupPhoto && boundedReply) {
       markGroupPhotoCommented_();
@@ -261,11 +275,18 @@ function doPost(e) {
 
     appendChatHistory_(incoming.chatId, text || '[Poză]', boundedReply, incoming.isGroup, cfg);
     maybeSendReply_(incoming, boundedReply);
-    return jsonResponse_({
+
+    const respObj = {
       ok: true,
       intent: aiResult.intent || 'CHAT',
       reply: boundedReply
-    });
+    };
+    if (!incoming.isGroup && prevPresenceState !== nextPresenceState) {
+      respObj.groupBroadcast = nextPresenceState === 'Plecat'
+        ? '🚶 ' + incoming.senderName + ' a anunțat că Mișu a plecat la plimbare — am pus pauză pe alertele de mâncare.'
+        : '🟢 ' + incoming.senderName + ' a anunțat că Mișu s-a întors la scară!';
+    }
+    return jsonResponse_(respObj);
   } catch (err) {
     Logger.log('doPost error: ' + err + '\n' + (err && err.stack ? err.stack : ''));
     return jsonResponse_({ ok: false, error: String(err) });
@@ -923,7 +944,7 @@ function executeActionAndBuildReply_(ss, cfg, incoming, ai, isAdmin, lang) {
     if (intent === 'STATUS_PREZENTA') {
       if (ai.actiune_confirmata) {
         const isBack = ai.prezent !== false;
-        setPresenceState_(isBack, incoming.senderName, incoming.text.slice(0, 100));
+        setPresenceState_(isBack, incoming.senderName, incoming.text.slice(0, 100), ss);
         if (ai.reply) return ai.reply;
         return isBack
           ? (lang === 'en'
@@ -933,16 +954,15 @@ function executeActionAndBuildReply_(ss, cfg, incoming, ai, isAdmin, lang) {
             ? 'Got it! Marked Mișu as out wandering — feeding alerts are paused until he returns.'
             : 'Am înțeles! L-am notat pe Mișu ca plecat la plimbare — pun pauză pe alertele de mâncare până revine.');
       }
-      if (ai.reply) return ai.reply;
       const pres = getPresenceState_();
       if (pres.state === 'Plecat') {
         return lang === 'en'
-          ? `Mișu was reported out wandering (${pres.timeStr} by ${pres.by}).`
-          : `Mișu a fost raportat plecat la plimbare (${pres.timeStr}, de către ${pres.by}).`;
+          ? `🚶 Mișu was reported out wandering (${pres.timeStr} by ${pres.by}).`
+          : `🚶 Mișu a fost raportat plecat la plimbare (${pres.timeStr}, de către ${pres.by}).`;
       }
       return lang === 'en'
-        ? 'Mișu is currently marked as present around the building.'
-        : 'Mișu este raportat prezent pe lângă bloc.';
+        ? `🟢 Mișu is currently marked present around the building${pres.timeStr ? ' (updated ' + pres.timeStr + (pres.by ? ' by ' + pres.by : '') + ')' : ''}.`
+        : `🟢 Mișu este prezent pe lângă bloc${pres.timeStr ? ' (actualizat ' + pres.timeStr + (pres.by ? ', ' + pres.by : '') + ')' : ''}.`;
     }
 
     if (intent === 'ACTUALIZARE_STOC') {
@@ -1014,7 +1034,7 @@ function handleConfirmedFeeding_(ss, cfg, opts) {
   }
 
   // Feeding resumes presence automatically if Mișu was marked away
-  setPresenceState_(true, opts.senderName, 'Hrănit');
+  setPresenceState_(true, opts.senderName, 'Hrănit', ss);
   clearWatchdogAlerted_();
 
   return { duplicate: false, foodType: opts.foodType, paymentSource: opts.paymentSource };
@@ -1496,9 +1516,22 @@ function collectProactiveAlerts_(ss, cfg, now) {
   const presence = getPresenceState_();
   const isAway = presence.state === 'Plecat';
 
-  // Feeding watchdog: alert once per feeding episode if Mișu is Present and >= Ore_Alerta_Nehranit
+  // Feeding watchdog: alert once per feeding episode if Mișu is Present and >= Ore_Alerta_Nehranit;
+  // if marked away >= 24h, run at most one gentle daily check-in in chat.
   const maxUnfedHours = toNumber_(cfg.ore_alerta_nehranit, 14);
-  if (!isAway && maxUnfedHours > 0) {
+  if (isAway) {
+    if (presence.ts > 0 && (now.getTime() - presence.ts) >= 24 * 3600000) {
+      const lastCheckinTs = toNumber_(getProp_('PRESENCE_AWAY_CHECKIN_TS', '0'), 0);
+      if (lastCheckinTs === 0 || (now.getTime() - lastCheckinTs) >= 24 * 3600000) {
+        alerts.push(
+          '🚶 Mișu apare plecat de pe ' + (presence.timeStr || 'ieri') +
+          ' (raportat de ' + (presence.by || 'Vecin') +
+          ') — l-a văzut cineva azi prin cartier sau s-a întors la scară?'
+        );
+        setProp_('PRESENCE_AWAY_CHECKIN_TS', String(now.getTime()));
+      }
+    }
+  } else if (maxUnfedHours > 0) {
     const lastFeed = getLastConfirmedFeeding_(ss);
     if (lastFeed) {
       const feedKey = String(lastFeed.date.getTime());
@@ -1634,14 +1667,16 @@ function buildQuickStatusText_(ss, cfg, lang) {
   const lastFeed = getLastConfirmedFeeding_(ss);
   const pres = getPresenceState_();
   if (lang === 'en') {
-    const presNote = pres.state === 'Plecat' ? ` | Status: Away (${pres.timeStr})` : '';
-    return `Stock: ${stock.Plicuri || 0} pouches, ${stock.Bobite_Kg || 0} kg kibble` +
-      presNote +
+    const presLine = pres.state === 'Plecat'
+      ? `🚶 Out wandering (${pres.timeStr}${pres.by ? ', reported by ' + pres.by : ''})`
+      : `🟢 Present at the building${pres.timeStr ? ' (since ' + pres.timeStr + ')' : ''}`;
+    return `Status: ${presLine} | Stock: ${stock.Plicuri || 0} pouches, ${stock.Bobite_Kg || 0} kg kibble` +
       (lastFeed ? ` | Last fed: ${lastFeed.timeStr} (${lastFeed.user}).` : '.');
   }
-  const presNote = pres.state === 'Plecat' ? ` | Prezență: Plecat (${pres.timeStr})` : '';
-  return `Stoc: ${stock.Plicuri || 0} plicuri, ${stock.Bobite_Kg || 0} kg bobițe` +
-    presNote +
+  const presLine = pres.state === 'Plecat'
+    ? `🚶 Plecat la plimbare (${pres.timeStr}${pres.by ? ', raportat de ' + pres.by : ''})`
+    : `🟢 Prezent la scară${pres.timeStr ? ' (din ' + pres.timeStr + ')' : ''}`;
+  return `Status: ${presLine} | Stoc: ${stock.Plicuri || 0} plicuri, ${stock.Bobite_Kg || 0} kg bobițe` +
     (lastFeed ? ` | Ultima masă: ${lastFeed.timeStr} (${lastFeed.user}).` : '.');
 }
 
@@ -1656,11 +1691,55 @@ function getPresenceState_() {
   return { state: state, ts: ts, timeStr: timeStr, by: by, note: note };
 }
 
-function setPresenceState_(isPresent, byName, note) {
+function setPresenceState_(isPresent, byName, note, ss) {
   setProp_('MISU_PRESENCE_STATE', isPresent ? 'Prezent' : 'Plecat');
   setProp_('MISU_PRESENCE_TS', String(new Date().getTime()));
   setProp_('MISU_PRESENCE_BY', String(byName || 'Vecin'));
   setProp_('MISU_PRESENCE_NOTE', String(note || ''));
+  if (isPresent) {
+    setProp_('PRESENCE_AWAY_CHECKIN_TS', '');
+  }
+  const targetSs = ss || (typeof SpreadsheetApp !== 'undefined' ? getSpreadsheet_() : null);
+  syncPresenceToDespreMisu_(targetSs, getPresenceState_());
+}
+
+/**
+ * Updates row 3 (A3:E3) on the `Despre_Misu` tab right above the photo so neighbors
+ * opening the live public Google Sheet immediately see whether Mișu is Prezent or Plecat.
+ */
+function syncPresenceToDespreMisu_(ss, pres) {
+  if (!ss) return false;
+  const tab = ss.getSheetByName('Despre_Misu');
+  if (!tab) return false;
+  const p = pres || getPresenceState_();
+  const isAway = p.state === 'Plecat';
+  const row = [
+    'Status Live:',
+    isAway ? '🚶 Plecat la plimbare' : '🟢 Prezent la scară',
+    p.timeStr ? ('Din ' + p.timeStr) : 'Actualizat',
+    p.by ? ('Raportat de: ' + p.by) : '',
+    p.note ? ('Detalii: ' + p.note) : ''
+  ];
+  const rng = tab.getRange(3, 1, 1, 5);
+  rng.setValues([row]);
+  if (typeof rng.setBackground === 'function') {
+    rng.setBackground(isAway ? '#fce5cd' : '#d9ead3');
+  }
+  const boldRng = tab.getRange(3, 1, 1, 2);
+  if (typeof boldRng.setFontWeight === 'function') {
+    boldRng.setFontWeight('bold');
+  }
+  return true;
+}
+
+/**
+ * One-time or manual helper: initializes row 3 live status banner on `Despre_Misu`.
+ */
+function syncLivePresenceBanner() {
+  const ss = getSpreadsheet_();
+  const pres = getPresenceState_();
+  const updated = syncPresenceToDespreMisu_(ss, pres);
+  return { ok: updated, state: pres.state, timeStr: pres.timeStr, by: pres.by };
 }
 
 function clearWatchdogAlerted_() {
@@ -1941,6 +2020,12 @@ function isGuideRequest_(text, variants) {
 function isHelpRequest_(text, variants) {
   const norm = stripBotAndFillers_(text, variants);
   return /^(ajutor|comenzi|meniu|help|menu|info|start|ce stii?( sa faci)?|ce poti( sa)? fac[ei]|ce (stie|face)( botul| el)?( sa faca)?|cum te folosesc|cum functionez[ia])$/.test(norm);
+}
+
+function isStatusShortcut_(text, variants) {
+  const norm = stripBotAndFillers_(text, variants);
+  return /^(status|situatia|care e situatia|ce stoc( avem)?|cat stoc( avem| mai e)?|unde e( el| acum)?|unde esti( acum)?|(?:unde e )?(?:e|mai e) plecat|s a intors)$/.test(norm) &&
+    (/^(?:status|situatia|care e situatia|ce stoc|cat stoc|unde)/.test(norm) || String(text || '').indexOf('?') !== -1);
 }
 
 function buildGuideReply_(cfg, lang) {

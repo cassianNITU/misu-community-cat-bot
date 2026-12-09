@@ -311,6 +311,9 @@ async function startWhatsApp() {
         if (result && result.reply) {
           await sendBotMessage(sock, chatId, result.reply, isGroup ? msg : undefined);
         }
+        if (result && result.groupBroadcast && PROACTIVE_GROUP_JID && chatId !== PROACTIVE_GROUP_JID) {
+          await sendBotMessage(sock, PROACTIVE_GROUP_JID, result.groupBroadcast);
+        }
       } catch (err) {
         console.error('Failed handling incoming message:', err.message);
       }
