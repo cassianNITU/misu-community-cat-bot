@@ -21,6 +21,7 @@ Poți crea toate tab-urile automat rulând funcția `setupSheets()` din `Code.gs
 | `ID_Autorizat_Pusculita` | `40700000000` | Telefon/ID normalizat al trezorierului autorizat să scadă din pușculiță |
 | `Nota_Donatie` | `Donație voluntară pentru hrana și îngrijirea veterinară a lui Mișu. Orice contribuție ajută!` | Notă afișată la cererile de donație |
 | `Link_Sheet_Public` | `https://docs.google.com/spreadsheets/d/ID_FISIER_MISU/edit?usp=sharing` | Link public Viewer către acest Spreadsheet |
+| `Link_Ghid_Vecini` | `https://github.com/cassianNITU/misu-community-cat-bot/blob/main/GHID_VECINI.md` | Link către ghidul pentru vecini (afișat la `Mișu ghid`) |
 | `Fereastra_Anti_Duplicat_Min` | `15` | Fereastra (minute) în care o a doua hrănire este blocată ca duplicat |
 | `Limita_Mesaje_Zi_User` | `12` | Limita zilnică de mesaje AI per utilizator |
 | `Max_Caractere_Offtopic` | `250` | Lungimea peste care mesajele fără cuvinte-cheie sunt filtrate la 0 tokeni |

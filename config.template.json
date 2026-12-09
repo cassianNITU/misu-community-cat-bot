@@ -19,6 +19,7 @@
   "id_autorizat_pusculita": "40700000000",
   "nota_donatie": "Donație voluntară pentru hrana și îngrijirea veterinară a lui Mișu. Orice contribuție ajută!",
   "link_sheet_public": "https://docs.google.com/spreadsheets/d/ID_FISIER_MISU/edit?usp=sharing",
+  "link_ghid_vecini": "https://github.com/cassianNITU/misu-community-cat-bot/blob/main/GHID_VECINI.md",
   "fereastra_anti_duplicat_min": 15,
   "limita_mesaje_zi_user": 12,
   "max_caractere_offtopic": 250,

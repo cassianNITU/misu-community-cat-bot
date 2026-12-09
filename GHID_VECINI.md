@@ -11,7 +11,7 @@ Pe grupul blocului, Mișu **nu intervine** în discuțiile obișnuite dintre vec
 1. Scrie numele lui oriunde în mesaj: **`Mișu`**, **`Misu`** sau **`Mishu`** *(cu sau fără diacritice)*;
 2. Sau dă **Reply** direct la un mesaj trimis anterior de Mișu (`🐾 *Mișu:* ...`).
 
-> 💡 **Sfat rapid:** Dacă uiți comenzile, scrie pe grup **`Mișu ajutor`** sau **`Mișu, ce știi să faci?`** și îți trimite imediat lista pe scurt + link-ul către tabel.
+> 💡 **Sfat rapid:** Dacă uiți comenzile, scrie pe grup **`Mișu ajutor`**, sau **`Mișu ghid`** pentru a primi link-ul acestui ghid și al tabelului live.
 
 ---
 

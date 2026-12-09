@@ -44,6 +44,7 @@ const DEFAULT_CONFIG = {
   id_autorizat_pusculita: '40700000000',
   nota_donatie: 'Donație voluntară pentru hrana și îngrijirea veterinară a lui Mișu. Orice contribuție ajută!',
   link_sheet_public: 'https://docs.google.com/spreadsheets/d/ID_FISIER_MISU/edit?usp=sharing',
+  link_ghid_vecini: 'https://github.com/cassianNITU/misu-community-cat-bot/blob/main/GHID_VECINI.md',
   fereastra_anti_duplicat_min: 15,
   limita_mesaje_zi_user: 12,
   max_caractere_offtopic: 250,
@@ -167,7 +168,19 @@ function doPost(e) {
       return jsonResponse_({ ok: true, ignored: true, reason: 'daily_limit_exceeded', tokensUsed: 0, reply: reply });
     }
 
-    // 3.5) Cheap shortcut (0 tokens): instant help / capabilities menu
+    // 3.5) Cheap shortcuts (0 tokens): instant help or neighbor guide
+    if (isGuideRequest_(text, cfg.bot_name_variants)) {
+      const guideReply = buildGuideReply_(cfg, lang);
+      maybeSendReply_(incoming, guideReply);
+      return jsonResponse_({
+        ok: true,
+        intent: 'GUIDE',
+        tokensUsed: 0,
+        este_autorizat_pusculita: isAuthorizedTreasurer_(incoming.senderId, cfg.id_autorizat_pusculita),
+        reply: guideReply
+      });
+    }
+
     if (isHelpRequest_(text, cfg.bot_name_variants)) {
       const helpReply = buildHelpReply_(cfg, lang);
       maybeSendReply_(incoming, helpReply);
@@ -552,6 +565,7 @@ function setupSheets() {
       ['ID_Autorizat_Pusculita', DEFAULT_CONFIG.id_autorizat_pusculita, 'Telefon/ID autorizat să scadă din pușculiță'],
       ['Nota_Donatie', DEFAULT_CONFIG.nota_donatie, 'Notă afișată la cererile de donație'],
       ['Link_Sheet_Public', DEFAULT_CONFIG.link_sheet_public, 'Link Google Sheets (Viewer) pentru transparență'],
+      ['Link_Ghid_Vecini', DEFAULT_CONFIG.link_ghid_vecini, 'Link către ghidul de utilizare pentru vecini'],
       ['Fereastra_Anti_Duplicat_Min', DEFAULT_CONFIG.fereastra_anti_duplicat_min, 'Fereastră anti-duplicat hrănire (minute)'],
       ['Limita_Mesaje_Zi_User', DEFAULT_CONFIG.limita_mesaje_zi_user, 'Mesaje AI maxime/zi per utilizator'],
       ['Max_Caractere_Offtopic', DEFAULT_CONFIG.max_caractere_offtopic, 'Prag caractere pentru filtru off-topic (0 tokeni)'],
@@ -1514,7 +1528,7 @@ function hasRelevantKeywords_(text) {
   return false;
 }
 
-function isHelpRequest_(text, variants) {
+function stripBotAndFillers_(text, variants) {
   let norm = stripDiacritics_(String(text || '')).toLowerCase().trim();
   const list = Array.isArray(variants) && variants.length > 0 ? variants : DEFAULT_CONFIG.bot_name_variants;
   const seen = {};
@@ -1530,10 +1544,49 @@ function isHelpRequest_(text, variants) {
     .replace(/[-,.:;!?()[\]"'🐾]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-  norm = norm
-    .replace(/^(?:(?:te rog|hey|hei|salut|buna)\s+)*(?:(?:spune|sune|zi|arata)\s+(?:mi|ne)\s+)?(?:(?:te rog)\s+)*/, '')
+  return norm
+    .replace(/^(?:(?:te rog|hey|hei|salut|buna)\s+)*(?:(?:spune|sune|zi|arata|da|trimite)\s+(?:mi|ne)\s+)?(?:(?:te rog)\s+)*/, '')
     .trim();
+}
+
+function isGuideRequest_(text, variants) {
+  const norm = stripBotAndFillers_(text, variants);
+  return /^(ghid(ul| vecini)?|tutorial(ul)?|manual(ul)?|guide|neighbor guide|link ghid)$/.test(norm);
+}
+
+function isHelpRequest_(text, variants) {
+  const norm = stripBotAndFillers_(text, variants);
   return /^(ajutor|comenzi|meniu|help|menu|info|start|ce stii?( sa faci)?|ce poti( sa)? fac[ei]|ce (stie|face)( botul| el)?( sa faca)?|cum te folosesc|cum functionez[ia])$/.test(norm);
+}
+
+function buildGuideReply_(cfg, lang) {
+  const guideUrl = cfg.link_ghid_vecini || DEFAULT_CONFIG.link_ghid_vecini;
+  if (lang === 'en') {
+    return [
+      '🐾 Hi, neighbors! We have an assistant for Mișu right here in the group!',
+      'It helps us track meals (so he does not get double-fed), food stock, the Revolut piggy bank, and vet visits.',
+      '',
+      '📖 Quick guide with examples (how to talk to him):',
+      guideUrl,
+      '',
+      '📊 Live transparent sheet (read-only):',
+      cfg.link_sheet_public,
+      '',
+      '(In short: write "Mișu ..." in the group or Reply to one of his messages; send "Mișu help" for a quick list.)'
+    ].join('\n');
+  }
+  return [
+    '🐾 Salut, vecini! Avem un asistent pentru Mișu direct aici pe grup!',
+    'Ne ajută să ținem evidența meselor (să nu îi dăm dublu), a stocului, pușculiței Revolut și vizitelor la veterinar.',
+    '',
+    '📖 Ghid rapid cu exemple (cum vorbim cu el):',
+    guideUrl,
+    '',
+    '📊 Tabel transparent live (doar citire):',
+    cfg.link_sheet_public,
+    '',
+    '(Pe scurt: scrieți pe grup „Mișu ...” sau dați Reply la un mesaj de-al lui; pentru listă rapidă scrieți „Mișu ajutor”.)'
+  ].join('\n');
 }
 
 function buildHelpReply_(cfg, lang) {

@@ -11,7 +11,7 @@ In the building group, Mișu stays quiet during normal neighbor conversations. T
 1. Mention his name anywhere in the message: **`Mișu`**, **`Misu`**, or **`Mishu`**;
 2. Or **Reply** directly to one of Mișu's previous messages (`🐾 *Mișu:* ...`).
 
-> 💡 **Quick tip:** Send **`Mișu ajutor`** or **`Mișu help`** anytime for an instant summary and the live sheet link.
+> 💡 **Quick tip:** Send **`Mișu ajutor`** / **`Mișu help`** for an instant command summary, or **`Mișu ghid`** / **`Mișu guide`** for the guide & live sheet links.
 
 ---
 

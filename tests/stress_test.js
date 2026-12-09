@@ -297,7 +297,7 @@ runTest('1. setupSheets initializes 8 tabs idempotently', () => {
     assert(env.ss.getSheetByName(t) !== null, 'Missing tab ' + t);
   }
   assert(env.ss.getSheetByName('Stoc_Hrana').getLastRow() === 3, 'Stoc_Hrana should have header + 2 rows');
-  assert(env.ss.getSheetByName('Config').getLastRow() === 31, 'Config should have header + 30 keys, got ' + env.ss.getSheetByName('Config').getLastRow());
+  assert(env.ss.getSheetByName('Config').getLastRow() === 32, 'Config should have header + 31 keys, got ' + env.ss.getSheetByName('Config').getLastRow());
 });
 
 runTest('2. 0-token group noise flood (500 messages without mention -> 0 Gemini calls)', () => {
@@ -708,6 +708,15 @@ runTest('15. 0-token HELP shortcut (misu ajutor / comenzi / ce stii sa faci)', (
   // Medical message containing "ajutor" must still go to Gemini, not help menu
   const vetMsg = env.post({ text: 'Mișu are nevoie de ajutor la vet', senderId: '0788888881', isGroup: true });
   assert(vetMsg.intent !== 'HELP' && env.geminiCallCount() === 1, 'Real message containing ajutor must route to Gemini');
+
+  // 0-token GUIDE shortcut (Misu ghid / tutorial)
+  const guideQueries = ['Misu ghid', 'Mișu, tutorial!', 'Mishu da-ne ghidul'];
+  for (const gq of guideQueries) {
+    const gr = env.post({ text: gq, senderId: '0788888881', isGroup: true });
+    assert(gr.ok === true && gr.intent === 'GUIDE' && gr.tokensUsed === 0, 'Guide shortcut should use 0 tokens for: ' + gq);
+    assert(gr.reply.includes('GHID_VECINI.md') && gr.reply.includes('Tabel transparent live'), 'Guide reply must include tutorial & sheet links');
+  }
+  assert(env.geminiCallCount() === 1, 'Guide shortcut must not call Gemini');
 });
 
 runTest('16. STATUS_PREZENTA: Plecat pauses feeding watchdog; HRANIRE or return restores Prezent', () => {
