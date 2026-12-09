@@ -24,14 +24,14 @@ In the building group, Mișu stays quiet during normal neighbor conversations. T
 
 ## 2. Example Messages (Flexible Natural Phrasing)
 
-### 🍗 Feeding (with Anti-Duplicate Protection)
+### 🍗 Feeding & Stock (with Anti-Duplicate Protection)
 Mișu only logs a meal when you **confirm it already happened** (not on questions).
 - **Brought from home / personal (`Bani_Proprii` — default):** *"Mișu, i-am dat pateu"* / *"Mișu, I gave him a pouch from home"* — when shared stock isn't mentioned, Mișu assumes you brought it from home and leaves `Stoc_Hrana` untouched.
 - **From Mișu's shared stock (`Din_Casa`):** *"Mișu, i-am dat un plic din stoc"* / *"Mișu, I gave him kibble from shared stock"* — explicitly mentioning stock (`din stoc`, `shared stock`) decrements `Stoc_Hrana` (`Pateu` and `Conserva` are logged distinctly without touching `Plicuri` stock).
 - **Stock Updates & Chat Corrections (anyone, including from photos):**
   - *"Mișu, am pus 5 plicuri în stoc"* / *"Mișu, mai sunt 4 plicuri"* — or attach a photo (*"Mișu, actualizează stocul"*) and Mișu counts and updates `Stoc_Hrana`.
   - To fix a number or a recent feeding, reply: *"Nu sunt 5, corectează la 6 plicuri"* or *"Scuze, era pateu de acasă"*.
-- **Questions:** *"Mișu, a mâncat azi?"* / *"Did Mișu eat today?"* (only checks the log).
+- **Questions & checking stock / full status:** *"Mișu, a mâncat azi?"* / *"Did Mișu eat today?"* / *"Mișu, ce stoc avem?"* / *"What's the stock?"* (shows current `Stoc_Hrana`, last meal, presence, and upcoming vet visits/treatments).
 - **15-minute anti-duplicate:** if someone already fed him within the last 15 minutes, Mișu tells you who fed him so he doesn't get double-fed by mistake.
 
 ### 💰 Shared Revolut Group Pocket (How It Works Now)
@@ -39,7 +39,6 @@ Mișu only logs a meal when you **confirm it already happened** (not on question
 - **Every member can deposit and withdraw:** **all Group Pocket members can both deposit and withdraw money** directly in the Revolut app so anyone can quickly buy food or supplies when needed.
 - **Important trust request:** please make sure money withdrawn from the Group Pocket goes **strictly toward what Mișu needs** (food, supplies, vet visits, medication). Whenever you restock his shared box (from the Pocket or out of pocket), drop a quick message or photo in the group (e.g., *"Mișu, I added 6 pouches to stock"*) so `Stoc_Hrana` stays accurate!
 - **How to request access:** write *"Mișu, vreau acces în Group Pocket — tag-ul meu e @revtag"* (or ask in English). Mișu notifies the admin by email and reminds you to share your **Revolut tag (`@revtag`)** + phone number and enable *Profile → Privacy → Make me discoverable* in Revolut.
-- **Check stock:** *"Mișu, ce stoc avem?"* / *"What's the stock?"*
 
 ### 🚶 When Mișu Is Out Wandering (or Back)
 - **Away:** *"Mișu e plecat la plimbare"* / *"Nu e pe la scară azi"* → pauses feeding alerts so the group isn't spammed.

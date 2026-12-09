@@ -24,7 +24,7 @@ Pe grupul blocului, Mișu **nu intervine** în discuțiile obișnuite dintre vec
 
 ## 2. Ce poți să îi scrii (exemple orientative)
 
-### 🍗 Hrănire (și prevenirea dublărilor)
+### 🍗 Hrănire și Stocuri (cu prevenirea dublărilor)
 Mișu înregistrează o masă **doar când confirmi clar că i-ai dat deja** (nu când doar întrebi).
 - **Adus de tine / de acasă (`Bani_Proprii` — implicit):**
   - *„Mișu, i-am dat pateu.”* / *„Mișu, i-am dat un plic de acasă.”*
@@ -36,8 +36,9 @@ Mișu înregistrează o masă **doar când confirmi clar că i-ai dat deja** (nu
   - *„Mișu, am pus 5 plicuri în stoc.”* / *„Mișu, în cutie mai sunt 4 plicuri și 1.5 kg bobițe.”*
   - **Cu poză:** trimite poza cutiei cu hrană și scrie *„Mișu, actualizează stocul din poză”* — botul numără și îți spune ce a salvat.
   - **Dacă greșește ceva:** dă-i **Reply** (sau menționează-l) și corectează direct: *„Corectează, sunt 6 plicuri, nu 5”* sau *„Scuze, mai devreme era pateu de acasă, nu plic din stoc”*.
-- **Întrebări (nu loghează o masă nouă):**
+- **Întrebări & verificare stoc / situație (nu loghează o masă nouă):**
   - *„Mișu, a mâncat azi?”* / *„Când a primit ultima dată papă?”*
+  - *„Mișu, ce stoc avem?”* / *„Mișu, care e situația?”* *(arată stocul din `Stoc_Hrana`, ultima masă, prezența și eventualele vizite/tratamente active)*
 - **Protecție anti-duplicat (15 minute):**
   - Dacă cineva l-a hrănit pe Mișu în ultimele **15 minute**, botul te anunță cine i-a dat și la ce oră, ca să nu îi dăm dublu din greșeală.
 
@@ -50,8 +51,6 @@ Mișu înregistrează o masă **doar când confirmi clar că i-ai dat deja** (nu
 - **Cum ceri acces în Group Pocket:**
   - Scrie pe grup: *„Mișu, vreau acces în Group Pocket — tag-ul meu e @revtag”*.
   - Botul îl anunță automat pe administrator prin email și îți confirmă pașii (lasă **tag-ul Revolut `@revtag`** + numărul de telefon și activează *Profile → Privacy → Make me discoverable* în Revolut ca să poți primi invitația).
-- **Verifici stocul de hrană:**
-  - *„Mișu, ce stoc avem?”* / *„Care e situația?”*
 
 ---
 
