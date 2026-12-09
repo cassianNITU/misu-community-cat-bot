@@ -45,7 +45,7 @@ const DEFAULT_CONFIG = {
   revolut_link: 'https://revolut.me/exemplu',
   titular_revolut: 'Ion Popescu (Ap. 12)',
   id_autorizat_pusculita: '40700000000',
-  nota_donatie: 'Donație voluntară pentru hrana și îngrijirea veterinară a lui Mișu. Orice contribuție ajută!',
+  nota_donatie: 'Donație voluntară pentru hrana și îngrijirea veterinară a lui Mișu. Pentru acces în Group Pocket-ul Revolut, cere invitație pe grup!',
   link_sheet_public: 'https://docs.google.com/spreadsheets/d/ID_FISIER_MISU/edit?usp=sharing',
   link_ghid_vecini: 'https://github.com/cassianNITU/misu-community-cat-bot/blob/main/GHID_VECINI.md',
   fereastra_anti_duplicat_min: 15,
@@ -814,7 +814,7 @@ function buildCompactSystemPrompt_(cfg, snapshot, incoming, esteAutorizat, lang,
     '1) HRANIRE: set actiune_confirmata=true ONLY if user explicitly confirms Mișu was ALREADY fed (never for questions/guesses like "did he eat?").',
     '2) 3 payment sources: Din_Casa (from building stock), Bani_Proprii (neighbor paid personally), Buget_Bloc (from shared piggy bank).',
     '3) Only AuthorizedTreasurer=' + esteAutorizat + ' can deduct negative suma_ron from Buget_Bloc or use CONFIRMARE_DONATIE.',
-    '4) For DONATIE always mention Revolut: ' + cfg.revolut_link + ' (' + cfg.titular_revolut + ').',
+    '4) For DONATIE always mention Revolut: ' + cfg.revolut_link + ' (' + cfg.titular_revolut + '). Note: ' + cfg.nota_donatie,
     '5) STATUS_PREZENTA: set actiune_confirmata=true when neighbor reports Mișu is away/wandering (plecat, la plimbare, nu e la scară, nu l-am văzut, a ieșit, e hoinar, prin cartier -> prezent=false) or back (s-a întors, a apărut, e la ușă, pe preș, a venit -> prezent=true). For questions ("unde e?", "e plecat?"), set actiune_confirmata=false.',
     '6) Use intent="GHID" if user asks for the neighbor guide/tutorial/instructions link, or intent="AJUTOR" if user asks for a list of commands/what Mișu can do.',
     '7) PHOTOS: If an image is attached, set pisica_detectata=true if you see a cat/kitten, cat food bowl, or vet/pet care item. If ExplicitMentionOrReply=false (unmentioned group photo) and the photo is NOT about a cat/cat food/vet care (e.g. parking, utility bill, meme, random people), return {"intent":"IGNORE","pisica_detectata":false,"reply":""}. Never log HRANIRE/CUMPARATURA from a captionless photo unless clearly a pet receipt with caption.',
@@ -902,6 +902,10 @@ function executeActionAndBuildReply_(ss, cfg, incoming, ai, esteAutorizat, lang)
       }
       const donationInfo = `Revolut: ${cfg.revolut_link} (${cfg.titular_revolut}) — ${cfg.nota_donatie}`;
       if (ai.reply && ai.reply.indexOf(cfg.revolut_link) !== -1 && ai.reply.indexOf(cfg.titular_revolut) !== -1) {
+        const noteLower = String(cfg.nota_donatie || '').toLowerCase();
+        if (noteLower.indexOf('pocket') !== -1 && ai.reply.toLowerCase().indexOf('pocket') === -1) {
+          return ai.reply + ' ' + cfg.nota_donatie;
+        }
         return ai.reply;
       }
       return donationInfo;

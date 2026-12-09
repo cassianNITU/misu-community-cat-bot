@@ -19,7 +19,7 @@ Poți crea toate tab-urile automat rulând funcția `setupSheets()` din `Code.gs
 | `Revolut_Link` | `https://revolut.me/exemplu` | Link Revolut afișat la donații |
 | `Titular_Revolut` | `Ion Popescu (Ap. 12)` | Titularul contului Revolut |
 | `ID_Autorizat_Pusculita` | `40700000000` | Telefon/ID normalizat al trezorierului autorizat să scadă din pușculiță |
-| `Nota_Donatie` | `Donație voluntară pentru hrana și îngrijirea veterinară a lui Mișu. Orice contribuție ajută!` | Notă afișată la cererile de donație |
+| `Nota_Donatie` | `Donație voluntară pentru hrana și îngrijirea veterinară a lui Mișu. Pentru acces în Group Pocket-ul Revolut, cere invitație pe grup!` | Notă afișată la cererile de donație |
 | `Link_Sheet_Public` | `https://docs.google.com/spreadsheets/d/ID_FISIER_MISU/edit?usp=sharing` | Link public Viewer către acest Spreadsheet |
 | `Link_Ghid_Vecini` | `https://github.com/cassianNITU/misu-community-cat-bot/blob/main/GHID_VECINI.md` | Link către ghidul pentru vecini (afișat la `Mișu ghid`) |
 | `Fereastra_Anti_Duplicat_Min` | `15` | Fereastra (minute) în care o a doua hrănire este blocată ca duplicat |

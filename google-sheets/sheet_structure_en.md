@@ -19,7 +19,7 @@ You can auto-create every tab with headers and default rows by running `setupShe
 | `Revolut_Link` | `https://revolut.me/exemplu` | Revolut donation link |
 | `Titular_Revolut` | `Ion Popescu (Ap. 12)` | Revolut account holder name |
 | `ID_Autorizat_Pusculita` | `40700000000` | Normalized phone/ID authorized to deduct from the piggy bank |
-| `Nota_Donatie` | `Donație voluntară pentru hrana și îngrijirea veterinară a lui Mișu. Orice contribuție ajută!` | Donation note shown on donation requests |
+| `Nota_Donatie` | `Donație voluntară pentru hrana și îngrijirea veterinară a lui Mișu. Pentru acces în Group Pocket-ul Revolut, cere invitație pe grup!` | Donation note shown on donation requests |
 | `Link_Sheet_Public` | `https://docs.google.com/spreadsheets/d/ID_FISIER_MISU/edit?usp=sharing` | Public Viewer Spreadsheet link |
 | `Link_Ghid_Vecini` | `https://github.com/cassianNITU/misu-community-cat-bot/blob/main/GHID_VECINI.md` | Neighbor guide URL (returned by `Misu ghid` / `guide`) |
 | `Fereastra_Anti_Duplicat_Min` | `15` | Anti-duplicate feeding window in minutes |

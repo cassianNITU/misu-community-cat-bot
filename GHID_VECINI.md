@@ -44,6 +44,8 @@ Mișu înregistrează o masă **doar când confirmi clar că i-ai dat deja** (nu
 - **Vrei să donezi sau să vezi link-ul Revolut:**
   - *„Mișu, cum pot să donez?”* / *„Mișu, unde trimit bani?”*
   > Botul afișează automat link-ul **Revolut** și numele titularului.
+- **Revolut Group Pocket (invitație la cerere pe grup):**
+  - Avem și un **Group Pocket** dedicat lui Mișu în Revolut pentru transparență direct în aplicație; dacă vrei să intri, scrie pe grup că dorești invitație (trezorierul te adaugă manual — membrii pot contribui și vedea soldul, fără retragere).
 - **Verifici câți bani mai sunt:**
   - *„Mișu, câți bani mai sunt în pușculiță?”* / *„Ce stoc avem?”*
 - **Ai donat sau ai cumpărat ceva:**

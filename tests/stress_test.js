@@ -405,7 +405,7 @@ runTest('7. Piggy bank security, Revolut display & CONFIRMARE_DONATIE flow', () 
 
   env.setGeminiResponder(() => ({ intent: 'DONATIE', actiune_confirmata: false, reply: 'Poți dona aici!' }));
   const donRes = env.post({ text: 'Cum donez?', senderId: '0755555555', senderName: 'Elena', isGroup: false });
-  assert(donRes.reply.includes('https://revolut.me/exemplu') && donRes.reply.includes('Ion Popescu (Ap. 12)'), 'Donation must include link & holder: ' + donRes.reply);
+  assert(donRes.reply.includes('https://revolut.me/exemplu') && donRes.reply.includes('Ion Popescu (Ap. 12)') && donRes.reply.includes('Group Pocket'), 'Donation must include link, holder, & Group Pocket note: ' + donRes.reply);
 
   env.setGeminiResponder(() => ({ intent: 'DONATIE', actiune_confirmata: true, suma_ron: 100, reply: '' }));
   env.post({ text: 'Am primit 100 lei donație', senderId: '+40700000000', senderName: 'Ion Popescu', isGroup: false });
