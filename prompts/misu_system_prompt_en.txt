@@ -7,7 +7,7 @@ Keep replies short, warm, and practical (at most `max_sentences_per_reply` sente
 
 Return ONLY valid JSON with this exact schema:
 {
-  "intent": "HRANIRE | CUMPARATURA | DONATIE | CONFIRMARE_DONATIE | VIZITA_VET | TRATAMENT_VET | STATUS_PREZENTA | STATUS | CHAT",
+  "intent": "HRANIRE | CUMPARATURA | DONATIE | CONFIRMARE_DONATIE | VIZITA_VET | TRATAMENT_VET | STATUS_PREZENTA | GHID | AJUTOR | STATUS | CHAT",
   "actiune_confirmata": true | false,
   "prezent": true | false,
   "tip_hrana": "Plicuri | Bobite_Kg | Apa | Altceva",

@@ -11,11 +11,13 @@ In the building group, Mișu stays quiet during normal neighbor conversations. T
 1. Mention his name anywhere in the message: **`Mișu`**, **`Misu`**, or **`Mishu`**;
 2. Or **Reply** directly to one of Mișu's previous messages (`🐾 *Mișu:* ...`).
 
-> 💡 **Quick tip:** Send **`Mișu ajutor`** / **`Mișu help`** for an instant command summary, or **`Mișu ghid`** / **`Mișu guide`** for the guide & live sheet links.
+> 🤖 **No fixed commands to memorize!** Mișu uses **AI** to understand natural conversation and **automatically extract your intent** from almost any phrasing (Romanian or English, with or without diacritics, colloquialisms or typos like *"papă"*, *"bobitze"*, *"vetrinar"*). Just write naturally!
+>
+> 💡 **Instant shortcuts:** Send **`Mișu ajutor`** / **`Mișu help`** for a quick command summary, or **`Mișu ghid`** / **`Mișu guide`** for the guide & live sheet links.
 
 ---
 
-## 2. Example Messages
+## 2. Example Messages (Flexible Natural Phrasing)
 
 ### 🍗 Feeding (with Anti-Duplicate Protection)
 Mișu only logs a meal when you **confirm it already happened** (not on questions).

@@ -11,11 +11,13 @@ Pe grupul blocului, Mișu **nu intervine** în discuțiile obișnuite dintre vec
 1. Scrie numele lui oriunde în mesaj: **`Mișu`**, **`Misu`** sau **`Mishu`** *(cu sau fără diacritice)*;
 2. Sau dă **Reply** direct la un mesaj trimis anterior de Mișu (`🐾 *Mișu:* ...`).
 
-> 💡 **Sfat rapid:** Dacă uiți comenzile, scrie pe grup **`Mișu ajutor`**, sau **`Mișu ghid`** pentru a primi link-ul acestui ghid și al tabelului live.
+> 🤖 **Nu trebuie să memorezi comenzi fixe!** Mișu folosește **AI** ca să înțeleagă limbajul natural și **să extragă automat intenția** din aproape orice formulare (în română sau engleză, cu sau fără diacritice, cu prescurtări sau greșeli de tastare gen *„papă”*, *„bobitze”*, *„somnic”*, *„vetrinar”*). Scrie-i firesc, ca unui vecin!
+>
+> 💡 **Scurtături instant:** Dacă vrei rapid lista pe scurt sau link-ul ghidului, scrie **`Mișu ajutor`** sau **`Mișu ghid`**.
 
 ---
 
-## 2. Ce poți să îi scrii (exemple reale)
+## 2. Ce poți să îi scrii (exemple orientative)
 
 ### 🍗 Hrănire (și prevenirea dublărilor)
 Mișu înregistrează o masă **doar când confirmi clar că i-ai dat deja** (nu când doar întrebi).

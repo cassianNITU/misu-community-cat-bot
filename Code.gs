@@ -211,8 +211,11 @@ function doPost(e) {
     const aiResult = callGemini_(apiKey, text, incoming, cfg, stateSnapshot, esteAutorizatPusculita, lang, recentHistory);
 
     // 6) Execute sheet actions under LockService and enforce business rules
+    const aiIntent = stripDiacritics_(String(aiResult.intent || 'CHAT')).toUpperCase();
     const finalReply = executeActionAndBuildReply_(ss, cfg, incoming, aiResult, esteAutorizatPusculita, lang);
-    const boundedReply = enforceReplyConstraints_(finalReply, cfg, incoming.isGroup, lang);
+    const boundedReply = (aiIntent === 'GHID' || aiIntent === 'AJUTOR')
+      ? finalReply
+      : enforceReplyConstraints_(finalReply, cfg, incoming.isGroup, lang);
 
     appendChatHistory_(incoming.chatId, text, boundedReply, incoming.isGroup, cfg);
     maybeSendReply_(incoming, boundedReply);
@@ -753,7 +756,7 @@ function buildCompactSystemPrompt_(cfg, snapshot, incoming, esteAutorizat, lang)
     'Understand colloquial Romanian, diminutives, slang, and typos with or without diacritics: mancare/hrana/papa/papica, bobite/bobitze/boabe, conserva/pateu/plic, sominic/somnic/doarme, vet/vetrinar/veterinar/doctor.',
     styleNote,
     'Return ONLY compact single-line valid JSON (omit null/empty/unused fields) with keys:',
-    '{"reply":string,"intent":"HRANIRE|CUMPARATURA|DONATIE|CONFIRMARE_DONATIE|VIZITA_VET|TRATAMENT_VET|STATUS_PREZENTA|STATUS|CHAT",',
+    '{"reply":string,"intent":"HRANIRE|CUMPARATURA|DONATIE|CONFIRMARE_DONATIE|VIZITA_VET|TRATAMENT_VET|STATUS_PREZENTA|GHID|AJUTOR|STATUS|CHAT",',
     '"actiune_confirmata":boolean,"prezent":boolean,"tip_hrana":"Plicuri|Bobite_Kg|Apa|Altceva","cantitate":number,',
     '"sursa_plata":"Din_Casa|Bani_Proprii|Buget_Bloc","suma_ron":number,"nume_donator":string,',
     '"motiv_vet":string,"data_vet":string,"clinica_vet":string,"status_vet":"Programata|Efectuata","nume_tratament":string}',
@@ -763,6 +766,7 @@ function buildCompactSystemPrompt_(cfg, snapshot, incoming, esteAutorizat, lang)
     '3) Only AuthorizedTreasurer=' + esteAutorizat + ' can deduct negative suma_ron from Buget_Bloc or use CONFIRMARE_DONATIE.',
     '4) For DONATIE always mention Revolut: ' + cfg.revolut_link + ' (' + cfg.titular_revolut + ').',
     '5) STATUS_PREZENTA: set actiune_confirmata=true when neighbor reports Mișu is away/wandering (plecat, la plimbare, nu e la scară, nu l-am văzut, a ieșit, e hoinar, prin cartier -> prezent=false) or back (s-a întors, a apărut, e la ușă, pe preș, a venit -> prezent=true). For questions ("unde e?", "e plecat?"), set actiune_confirmata=false.',
+    '6) Use intent="GHID" if user asks for the neighbor guide/tutorial/instructions link, or intent="AJUTOR" if user asks for a list of commands/what Mișu can do.',
     'State: ' + JSON.stringify(snapshot)
   ].join('\n');
 }
@@ -941,6 +945,14 @@ function executeActionAndBuildReply_(ss, cfg, incoming, ai, esteAutorizat, lang)
       return lang === 'en'
         ? 'Mișu is currently marked as present around the building.'
         : 'Mișu este raportat prezent pe lângă bloc.';
+    }
+
+    if (intent === 'GHID') {
+      return buildGuideReply_(cfg, lang);
+    }
+
+    if (intent === 'AJUTOR') {
+      return buildHelpReply_(cfg, lang);
     }
 
     return ai.reply || buildQuickStatusText_(ss, cfg, lang);

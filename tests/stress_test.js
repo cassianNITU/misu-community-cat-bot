@@ -709,6 +709,12 @@ runTest('15. 0-token HELP shortcut (misu ajutor / comenzi / ce stii sa faci)', (
   const vetMsg = env.post({ text: 'Mișu are nevoie de ajutor la vet', senderId: '0788888881', isGroup: true });
   assert(vetMsg.intent !== 'HELP' && env.geminiCallCount() === 1, 'Real message containing ajutor must route to Gemini');
 
+  // Free-form phrasing routed via AI intent GHID / AJUTOR must return full untruncated guide/help
+  env.setGeminiResponder(() => ({ intent: 'GHID', actiune_confirmata: false, reply: '' }));
+  const aiGuide = env.post({ text: 'Mișu, ai un link de prezentare pentru vecinii noi din scară?', senderId: '0788888881', isGroup: true });
+  assert(aiGuide.intent === 'GHID' && aiGuide.reply.includes('GHID_VECINI.md') && aiGuide.reply.includes('Tabel transparent live'),
+    'AI GHID intent should return full guide without truncation: ' + aiGuide.reply);
+
   // 0-token GUIDE shortcut (Misu ghid / tutorial)
   const guideQueries = ['Misu ghid', 'Mișu, tutorial!', 'Mishu da-ne ghidul'];
   for (const gq of guideQueries) {
@@ -716,7 +722,7 @@ runTest('15. 0-token HELP shortcut (misu ajutor / comenzi / ce stii sa faci)', (
     assert(gr.ok === true && gr.intent === 'GUIDE' && gr.tokensUsed === 0, 'Guide shortcut should use 0 tokens for: ' + gq);
     assert(gr.reply.includes('GHID_VECINI.md') && gr.reply.includes('Tabel transparent live'), 'Guide reply must include tutorial & sheet links');
   }
-  assert(env.geminiCallCount() === 1, 'Guide shortcut must not call Gemini');
+  assert(env.geminiCallCount() === 2, 'Guide shortcut must not call Gemini');
 });
 
 runTest('16. STATUS_PREZENTA: Plecat pauses feeding watchdog; HRANIRE or return restores Prezent', () => {

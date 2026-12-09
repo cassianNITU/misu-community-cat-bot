@@ -12,7 +12,7 @@ REGULĂ OBLIGATORIE DE LIMBĂ ȘI DIACRITICE:
 
 Returnezi EXCLUSIV JSON valid cu această structură:
 {
-  "intent": "HRANIRE | CUMPARATURA | DONATIE | CONFIRMARE_DONATIE | VIZITA_VET | TRATAMENT_VET | STATUS_PREZENTA | STATUS | CHAT",
+  "intent": "HRANIRE | CUMPARATURA | DONATIE | CONFIRMARE_DONATIE | VIZITA_VET | TRATAMENT_VET | STATUS_PREZENTA | GHID | AJUTOR | STATUS | CHAT",
   "actiune_confirmata": true | false,
   "prezent": true | false,
   "tip_hrana": "Plicuri | Bobite_Kg | Apa | Altceva",
