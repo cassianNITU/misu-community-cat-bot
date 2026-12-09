@@ -55,7 +55,13 @@ Mișu înregistrează o masă **doar când confirmi clar că i-ai dat deja** (nu
 ---
 
 ### 🚶 Când Mișu e plecat la plimbare (tracking live în Google Sheet & Chat)
-Fiind pisoi comunitar, Mișu mai pleacă prin cartier. Starea lui (`🟢 Prezent la scară` / `🚶 Plecat la plimbare`, ora și cine a raportat) apare **live** atât în capul primului tab **`Despre_Misu` (rândul 3)** din Google Sheet, cât și în chat:
+Fiind pisoi comunitar, Mișu mai pleacă prin cartier. Starea lui (`🟢 Prezent la scară` / `🚶 Plecat la plimbare`, ora și cine a raportat) apare **live** atât în capul primului tab **`Despre_Misu` (rândul 3)** din Google Sheet, cât și în chat.
+
+**De ce e important să anunți când pleacă sau se întoarce:**
+1. **Evităm alertele false pe grup:** altfel, după **14 ore** fără masă confirmată, botul crede că a rămas nemâncat și trimite alarmă inutilă pe grup.
+2. **Pauză inteligentă și la tratamente:** cât timp e `Plecat`, oprește temporar și reminderele de tratament până revine la scară.
+3. **Liniștea vecinilor și siguranța lui:** toată lumea vede imediat dacă e plecat în cartier (nu ne panicăm degeaba), iar dacă lipsește **≥ 24 de ore**, botul întreabă o dată pe zi pe grup dacă l-a văzut cineva ca să fim siguri că e bine.
+
 - **Când nu e prin preajmă:**
   - *„Mișu e plecat la plimbare.”* / *„Nu e pe la scară azi.”* / *„Nu l-am văzut de ieri.”*
   > Actualizează instant statusul live în `Despre_Misu`, pune pe pauză alertele de nehrănire (iar dacă îi scrii botului în privat, anunță automat și pe grup!). După **24 de ore** de `Plecat`, botul întreabă o dată pe zi în chat dacă l-a văzut cineva.

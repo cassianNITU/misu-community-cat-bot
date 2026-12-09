@@ -41,7 +41,13 @@ Mișu only logs a meal when you **confirm it already happened** (not on question
 - **How to request access:** write *"Mișu, vreau acces în Group Pocket — tag-ul meu e @revtag"* (or ask in English). Mișu notifies the admin by email and reminds you to share your **Revolut tag (`@revtag`)** + phone number and enable *Profile → Privacy → Make me discoverable* in Revolut.
 
 ### 🚶 When Mișu Is Out Wandering (Live in Google Sheets & Chat)
-Mișu's live status (`🟢 Prezent la scară` / `🚶 Plecat la plimbare`, timestamp, and reporter) updates automatically in **row 3 of `Despre_Misu`** (first tab in Google Sheets) and in chat:
+Mișu's live status (`🟢 Prezent la scară` / `🚶 Plecat la plimbare`, timestamp, and reporter) updates automatically in **row 3 of `Despre_Misu`** (first tab in Google Sheets) and in chat.
+
+**Why keeping his location status updated matters:**
+1. **Prevents false group alarms:** otherwise, after **14 hours** without a logged meal, the bot assumes he wasn't fed and alerts the group unnecessarily.
+2. **Pauses treatment reminders temporarily:** while `Plecat`, active dose reminders also pause cleanly until he returns.
+3. **Peace of mind & safety:** everyone can see at a glance that a neighbor noticed him wandering (and if he stays away **≥ 24h**, the bot checks in once a day to make sure someone has spotted him).
+
 - **Away:** *"Mișu e plecat la plimbare"* / *"Nu e pe la scară azi"* → switches `Despre_Misu` to `Plecat`, pauses feeding alerts (and broadcasts to the group if reported via private DM). If he stays away **≥ 24h**, Mișu sends at most one daily group check-in.
 - **Back:** *"S-a întors Mișu, e la ușă!"* (or logging any confirmed feeding / posting a **photo of Mișu**) → automatically flips both `Despre_Misu` and chat status back to **Prezent**.
 - **Instant chat check:** *"Mișu status"* / *"Mișu, unde e? E plecat?"* / *"Mișu, care e situația?"*
