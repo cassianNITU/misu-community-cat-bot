@@ -66,8 +66,9 @@ Acest ghid explică pas cu pas cum pui în funcțiune botul **misu** în mai pu�
    - Rulează funcția `curataDateNerelevante` săptămânal printr-un trigger time-driven (sau folosește [`extras/cleanup_stale_data.gs`](extras/cleanup_stale_data.gs) și rulează `installCleanupTrigger()`).
    - Gărzile de siguranță păstrează permanent `Donatii_Bani` și `Vizite_Vet`.
 2. **Alerte proactive pe grup (`verificaSiAnuntaPeGrup`):**
-   - Adaugă un trigger orar pentru `verificaSiAnuntaPeGrup`.
-   - Respectă automat `Ore_Liniste_Grup` (`22-08`), `Max_Proactive_Grup_Zi` (`2`), `Min_Ore_Intre_Proactive` (`6`) și watchdog-ul de nehrănire (`Ore_Alerta_Nehranit`: `14` ore).
+   - **Varianta recomandată (Pull HTTPS din bridge — 0 porturi deschise pe VM):** [`bridge/index.js`](bridge/index.js) întreabă automat Apps Script la fiecare `60` minute (`PROACTIVE_POLL_MS=3600000`) cu `{ "source": "proactive_poll" }` și postează eventualele alerte pe grupul din `ALLOWED_GROUP_JIDS`. Nu necesită trigger separat și nici porturi deschise în firewall.
+   - **Alternativă Push:** trigger orar pentru `verificaSiAnuntaPeGrup` + `WHATSAPP_API_URL` deschis către VM.
+   - În ambele variante respectă automat `Ore_Liniste_Grup` (`22-08`), `Max_Proactive_Grup_Zi` (`2`), `Min_Ore_Intre_Proactive` (`6`), tratamente active/viitoare și watchdog-ul de nehrănire (`Ore_Alerta_Nehranit`: `14` ore).
 
 ---
 

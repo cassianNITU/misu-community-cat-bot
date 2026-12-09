@@ -147,6 +147,17 @@ function doPost(e) {
       return jsonResponse_(handleRevolutNotificationSync_(raw, Boolean(webhookSecret)));
     }
 
+    // 0.6) Pull-based proactive group check (HTTPS poll from WhatsApp bridge, 0 tokens)
+    if (raw.source === 'proactive_poll' || raw.type === 'proactive_poll') {
+      const pollRes = verificaSiAnuntaPeGrup({
+        skipExternalPush: true,
+        targetChannel: String(raw.chatId || '')
+      });
+      pollRes.ok = true;
+      pollRes.tokensUsed = 0;
+      return jsonResponse_(pollRes);
+    }
+
     const incoming = extractIncomingMessage_(raw);
     const hasImage = Boolean(incoming && incoming.imageBase64);
     if (!incoming || (!incoming.text && !hasImage) || incoming.fromMe) {
@@ -502,53 +513,60 @@ function curataDateNerelevante() {
  * Optional proactive group alert check (run via time-driven trigger, e.g. hourly).
  * Respects Max_Proactive_Grup_Zi, Min_Ore_Intre_Proactive, and Ore_Liniste_Grup.
  */
-function verificaSiAnuntaPeGrup() {
-  const ss = getSpreadsheet_();
-  const cfg = loadConfig_(ss);
-  const now = new Date();
+function verificaSiAnuntaPeGrup(options) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(5000);
+  try {
+    const ss = getSpreadsheet_();
+    const cfg = loadConfig_(ss);
+    const now = new Date();
+    const skipExternal = Boolean(options && options.skipExternalPush);
 
-  // 1) Respect quiet hours (e.g. "22-08")
-  if (isQuietHours_(now, cfg.ore_liniste_grup)) {
-    return { sent: false, reason: 'quiet_hours' };
+    // 1) Respect quiet hours (e.g. "22-08")
+    if (isQuietHours_(now, cfg.ore_liniste_grup)) {
+      return { sent: false, reason: 'quiet_hours' };
+    }
+
+    // 2) Respect daily proactive cap and minimum hours between proactive posts
+    const props = PropertiesService.getScriptProperties();
+    const todayStr = formatDate_(now);
+    const lastDate = props.getProperty('PROACTIVE_LAST_DATE') || '';
+    let sentToday = lastDate === todayStr ? toNumber_(props.getProperty('PROACTIVE_COUNT_TODAY'), 0) : 0;
+
+    const maxDaily = toNumber_(cfg.max_proactive_grup_zi, 2);
+    if (sentToday >= maxDaily) {
+      return { sent: false, reason: 'max_proactive_grup_zi_reached' };
+    }
+
+    const lastTs = toNumber_(props.getProperty('PROACTIVE_LAST_TS'), 0);
+    const minHours = toNumber_(cfg.min_ore_intre_proactive, 6);
+    if (lastTs > 0 && (now.getTime() - lastTs) < minHours * 3600000) {
+      return { sent: false, reason: 'min_ore_intre_proactive_not_elapsed' };
+    }
+
+    // 3) Inspect needs: vet visits, vet treatments, stock, budget, special season
+    const alerts = collectProactiveAlerts_(ss, cfg, now);
+    if (alerts.length === 0) {
+      return { sent: false, reason: 'nothing_to_announce' };
+    }
+
+    const message = enforceReplyConstraints_(alerts.slice(0, 2).join(' '), cfg, true, resolveLanguage_('', cfg), 'STATUS');
+    const groupId = (options && options.targetChannel) || getProp_('GROUP_CHAT_ID', '');
+    const delivered = !skipExternal && groupId ? sendExternalMessage_(groupId, message) : false;
+
+    const proSheet = ss.getSheetByName(SHEET_TABS.PROACTIV);
+    if (proSheet) {
+      proSheet.appendRow([new Date(), 'Proactive_Alert', message, groupId || (skipExternal ? 'Bridge_Pull' : 'Log_Only')]);
+    }
+
+    props.setProperty('PROACTIVE_LAST_DATE', todayStr);
+    props.setProperty('PROACTIVE_COUNT_TODAY', String(sentToday + 1));
+    props.setProperty('PROACTIVE_LAST_TS', String(now.getTime()));
+
+    return { sent: true, delivered: delivered, message: message };
+  } finally {
+    lock.releaseLock();
   }
-
-  // 2) Respect daily proactive cap and minimum hours between proactive posts
-  const props = PropertiesService.getScriptProperties();
-  const todayStr = formatDate_(now);
-  const lastDate = props.getProperty('PROACTIVE_LAST_DATE') || '';
-  let sentToday = lastDate === todayStr ? toNumber_(props.getProperty('PROACTIVE_COUNT_TODAY'), 0) : 0;
-
-  const maxDaily = toNumber_(cfg.max_proactive_grup_zi, 2);
-  if (sentToday >= maxDaily) {
-    return { sent: false, reason: 'max_proactive_grup_zi_reached' };
-  }
-
-  const lastTs = toNumber_(props.getProperty('PROACTIVE_LAST_TS'), 0);
-  const minHours = toNumber_(cfg.min_ore_intre_proactive, 6);
-  if (lastTs > 0 && (now.getTime() - lastTs) < minHours * 3600000) {
-    return { sent: false, reason: 'min_ore_intre_proactive_not_elapsed' };
-  }
-
-  // 3) Inspect needs: vet visits, vet treatments, stock, budget, special season
-  const alerts = collectProactiveAlerts_(ss, cfg, now);
-  if (alerts.length === 0) {
-    return { sent: false, reason: 'nothing_to_announce' };
-  }
-
-  const message = enforceReplyConstraints_(alerts.slice(0, 2).join(' '), cfg, true, resolveLanguage_('', cfg));
-  const groupId = getProp_('GROUP_CHAT_ID', '');
-  const delivered = groupId ? sendExternalMessage_(groupId, message) : false;
-
-  const proSheet = ss.getSheetByName(SHEET_TABS.PROACTIV);
-  if (proSheet) {
-    proSheet.appendRow([new Date(), 'Proactive_Alert', message, groupId || 'Log_Only']);
-  }
-
-  props.setProperty('PROACTIVE_LAST_DATE', todayStr);
-  props.setProperty('PROACTIVE_COUNT_TODAY', String(sentToday + 1));
-  props.setProperty('PROACTIVE_LAST_TS', String(now.getTime()));
-
-  return { sent: true, delivered: delivered, message: message };
 }
 
 /**

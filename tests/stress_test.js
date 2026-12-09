@@ -1262,8 +1262,40 @@ runTest('25. Full vet & treatment lifecycle: in-place visit updates, future pre-
   assert(afterDone.sent === false && afterDone.reason === 'nothing_to_announce', 'Completed treatment must stop reminders: ' + JSON.stringify(afterDone));
 });
 
+runTest('26. Pull-based proactive_poll over HTTPS webhook (0 tokens, no outbound UrlFetch push)', () => {
+  const env = createGasEnv({ startTime: '2026-12-09T11:00:00', props: { WEBHOOK_SECRET: 'poll-sec' } });
+  env.ctx.setupSheets();
+
+  // Keep stock & balance healthy, add an active treatment due today
+  env.ctx.logDonationEntry_(env.ss, {
+    senderId: '40700000000', senderName: 'Ion', tipMiscare: 'Donatie', sumaRon: 200, sursaPlata: 'Revolut', autorizat: true, confirmat: true
+  });
+  env.ctx.handleConfirmedFeeding_(env.ss, env.ctx.loadConfig_(env.ss), {
+    senderId: '0711111111', senderName: 'Ana', foodType: 'Plicuri', quantity: 1, paymentSource: 'Bani_Proprii', channel: 'Chat'
+  });
+  env.ctx.manageVetTreatment_(env.ss, {
+    treatmentName: 'Picături ochi', action: 'start', doseFreq: '1/zi', startDateStr: '2026-12-09'
+  });
+
+  // Wrong secret -> rejected
+  const unauth = env.post({ source: 'proactive_poll', chatId: '120363428872022099@g.us' }, { secret: 'wrong' });
+  assert(unauth.ok === false && unauth.reason === 'unauthorized_webhook', 'proactive_poll must enforce WEBHOOK_SECRET');
+
+  // Valid pull -> returns message directly without calling UrlFetchApp.fetch (waPushCount === 0!)
+  const pushBefore = env.waPushCount();
+  const poll1 = env.post({ source: 'proactive_poll', chatId: '120363428872022099@g.us' }, { secret: 'poll-sec' });
+  assert(poll1.ok === true && poll1.sent === true && poll1.tokensUsed === 0 && poll1.delivered === false, 'proactive_poll must return alert without external push: ' + JSON.stringify(poll1));
+  assert(poll1.message.includes('Reminder tratament azi') && poll1.message.includes('Picături ochi'), 'Alert message must mention treatment: ' + poll1.message);
+  assert(env.waPushCount() === pushBefore, 'skipExternalPush must not trigger UrlFetchApp outbound send');
+
+  // Subsequent poll within Min_Ore_Intre_Proactive=6 -> suppressed
+  env.advanceHours(1);
+  const poll2 = env.post({ source: 'proactive_poll', chatId: '120363428872022099@g.us' }, { secret: 'poll-sec' });
+  assert(poll2.ok === true && poll2.sent === false && poll2.reason === 'min_ore_intre_proactive_not_elapsed', 'Subsequent poll must honor min_ore_intre_proactive');
+});
+
 if (failures.length > 0) {
   console.error('\nTOTAL FAILURES:', failures.length);
   process.exit(1);
 }
-console.log('\nALL 25 STRESS TEST SUITES PASSED!');
+console.log('\nALL 26 STRESS TEST SUITES PASSED!');

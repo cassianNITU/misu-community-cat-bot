@@ -66,8 +66,9 @@ Follow these steps to deploy **misu** in under 15 minutes with minimal or zero r
    - Schedule `curataDateNerelevante` weekly via a time-driven trigger (or add [`extras/cleanup_stale_data.gs`](extras/cleanup_stale_data.gs) and run `installCleanupTrigger()`).
    - Built-in safety guards always preserve `Donatii_Bani` and `Vizite_Vet`.
 2. **Proactive Group Alerts (`verificaSiAnuntaPeGrup`):**
-   - Schedule `verificaSiAnuntaPeGrup` hourly.
-   - Automatically honors `Ore_Liniste_Grup` (`22-08`), `Max_Proactive_Grup_Zi` (`2`), `Min_Ore_Intre_Proactive` (`6`), and the feeding watchdog (`Ore_Alerta_Nehranit`: `14` hours).
+   - **Recommended (Pull over HTTPS from bridge — 0 open ports on VM):** [`bridge/index.js`](bridge/index.js) automatically polls Apps Script every `60` minutes (`PROACTIVE_POLL_MS=3600000`) with `{ "source": "proactive_poll" }` and posts due alerts to `ALLOWED_GROUP_JIDS`. Requires no extra Apps Script trigger or firewall changes.
+   - **Push Alternative:** hourly trigger on `verificaSiAnuntaPeGrup` + reachable `WHATSAPP_API_URL`.
+   - Automatically honors `Ore_Liniste_Grup` (`22-08`), `Max_Proactive_Grup_Zi` (`2`), `Min_Ore_Intre_Proactive` (`6`), active/upcoming treatments, and the feeding watchdog (`Ore_Alerta_Nehranit`: `14` hours).
 
 ---
 

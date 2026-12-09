@@ -40,6 +40,8 @@ const BOT_REPLY_PREFIX = process.env.BOT_REPLY_PREFIX !== undefined
 const MAX_SENT_IDS = 50;
 const ENABLE_PHOTO_BRIDGE = String(process.env.ENABLE_PHOTO_BRIDGE || 'true').toLowerCase() !== 'false';
 const PHOTO_BURST_DEBOUNCE_MS = 15000;
+const PROACTIVE_POLL_MS = Number(process.env.PROACTIVE_POLL_MS !== undefined ? process.env.PROACTIVE_POLL_MS : 3600000);
+const PROACTIVE_GROUP_JID = (process.env.PROACTIVE_GROUP_JID || ALLOWED_GROUP_JIDS[0] || '').trim();
 const lastPhotoForwardedAt = new Map();
 
 if (!WEBHOOK_URL) {
@@ -51,6 +53,8 @@ const logger = pino({ level: process.env.LOG_LEVEL || 'warn' });
 const sentMessageIds = new Set();
 let activeSock = null;
 let isConnected = false;
+let proactiveTimer = null;
+let proactiveInFlight = false;
 
 function trackSentMessageId(id) {
   if (!id) return;
@@ -372,7 +376,34 @@ function startHttpServer() {
   });
 }
 
+async function runProactivePoll() {
+  if (proactiveInFlight || !activeSock || !isConnected || !PROACTIVE_GROUP_JID) return;
+  proactiveInFlight = true;
+  try {
+    const res = await forwardToAppsScript({
+      source: 'proactive_poll',
+      chatId: PROACTIVE_GROUP_JID
+    });
+    if (res && res.ok && res.sent && res.message) {
+      await sendBotMessage(activeSock, PROACTIVE_GROUP_JID, res.message);
+      console.log('Proactive alert sent to', PROACTIVE_GROUP_JID);
+    }
+  } catch (err) {
+    console.error('Proactive poll failed:', err.message);
+  } finally {
+    proactiveInFlight = false;
+  }
+}
+
+function startProactiveScheduler() {
+  if (proactiveTimer || PROACTIVE_POLL_MS <= 0 || !PROACTIVE_GROUP_JID) return;
+  setTimeout(runProactivePoll, 60000);
+  proactiveTimer = setInterval(runProactivePoll, PROACTIVE_POLL_MS);
+  console.log('Proactive HTTPS poll scheduled every', Math.round(PROACTIVE_POLL_MS / 60000), 'min for', PROACTIVE_GROUP_JID);
+}
+
 startHttpServer();
+startProactiveScheduler();
 startWhatsApp().catch((err) => {
   console.error('Fatal startup error:', err);
   process.exit(1);
