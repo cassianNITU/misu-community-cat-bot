@@ -6,7 +6,7 @@
   <img src="assets/misu.jpg" alt="Mișu — pisoiul nostru comunitar" width="440" />
 </p>
 
-**Mișu** este asistentul pisoiului nostru comunitar. Ne ajută să ținem evidența meselor, stocului de hrană, pușculiței comune și vizitelor la veterinar — totul **100% transparent** într-un Google Sheet public (*Doar citire*).
+**Mișu** este asistentul pisoiului nostru comunitar. Ne ajută să ținem evidența meselor, stocului de hrană și vizitelor/tratamentelor la veterinar într-un Google Sheet public (*Doar citire*), iar pușculița comună funcționează separat în **Revolut Group Pocket**.
 
 ---
 
@@ -28,7 +28,7 @@ Pe grupul blocului, Mișu **nu intervine** în discuțiile obișnuite dintre vec
 Mișu înregistrează o masă **doar când confirmi clar că i-ai dat deja** (nu când doar întrebi).
 - **Adus de tine / de acasă (`Bani_Proprii` — implicit):**
   - *„Mișu, i-am dat pateu.”* / *„Mișu, i-am dat un plic de acasă.”*
-  > Dacă nu menționezi nimic de stocul comun, botul îl trece automat ca adus de acasă (`Bani_Proprii`) — **nu** scade din stoc și nici din pușculiță.
+  > Dacă nu menționezi nimic de stocul comun, botul îl trece automat ca adus de acasă (`Bani_Proprii`) — **nu** scade din stocul comun (`Stoc_Hrana`).
 - **Din stocul comun al lui Mișu (`Din_Casa`):**
   - *„Mișu, i-am dat un plic din stoc.”* / *„Mișu, i-am pus bobițe din cutia de pe scară.”*
   > Când menționezi explicit stocul comun (`din stoc`, `de pe scară`, `din cutia comună`), scade automat din tab-ul `Stoc_Hrana` (pentru `Plicuri` și `Bobite_Kg`; `Pateu` și `Conserva` se notează distinct fără să atingă stocul de plicuri).
@@ -43,11 +43,13 @@ Mișu înregistrează o masă **doar când confirmi clar că i-ai dat deja** (nu
 
 ---
 
-### 💰 Pușculiță privată (Revolut Group Pocket — acces pe bază de invitație)
-- Evidența banilor se ține exclusiv în **Group Pocket-ul Revolut** al lui Mișu (doar membrii invitați au acces și văd soldul direct în aplicația Revolut; nu se țin sume în Google Sheet).
-- **Vrei acces în Group Pocket?**
+### 💰 Pușculiță comună în Revolut Group Pocket (cum funcționează acum)
+- **Fără contabilitate în tabel sau la o singură persoană:** banii pentru Mișu se țin exclusiv în **Revolut Group Pocket** (doar membrii invitați au acces și văd soldul și mișcările în timp real direct în aplicația Revolut; botul și Google Sheet-ul nu urmăresc sume de bani).
+- **Depuneri și retrageri pentru toți membrii:** **toți membrii Group Pocket-ului pot atât să depună, cât și să retragă bani** direct din aplicația Revolut, ca să poată cumpăra oricine hrană sau cele necesare când e nevoie.
+- **Rugăminte importantă (de bun-simț):** vă rugăm ca banii din Group Pocket să fie folosiți și retrași **doar pentru ce îi trebuie lui Mișu** (hrană, accesorii, veterinar, tratamente). Când cumperi hrană pentru stocul comun (din Pocket sau personal), anunță și pe grup (ex. *„Mișu, am pus 6 plicuri în stoc”* sau trimite o poză) ca să rămână `Stoc_Hrana` la zi!
+- **Cum ceri acces în Group Pocket:**
   - Scrie pe grup: *„Mișu, vreau acces în Group Pocket — tag-ul meu e @revtag”*.
-  - Botul îl anunță automat pe administrator prin email și îți confirmă pașii (să ai **tag-ul Revolut `@revtag`** și numărul de telefon transmise, plus *Profile → Privacy → Make me discoverable* activat în Revolut).
+  - Botul îl anunță automat pe administrator prin email și îți confirmă pașii (lasă **tag-ul Revolut `@revtag`** + numărul de telefon și activează *Profile → Privacy → Make me discoverable* în Revolut ca să poți primi invitația).
 - **Verifici stocul de hrană:**
   - *„Mișu, ce stoc avem?”* / *„Care e situația?”*
 
