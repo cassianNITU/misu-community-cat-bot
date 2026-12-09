@@ -6,7 +6,7 @@
   <img src="assets/misu.jpg" alt="Mișu — our community cat" width="440" />
 </p>
 
-**Mișu** is our building's community cat assistant. It helps us coordinate meals, food stock, and vet visits/treatments via a **mobile-friendly live dashboard ([Live Status](https://misu.158.101.178.78.sslip.io))** and public read-only (*Viewer*) Google Sheet, while the shared kitty runs separately inside a **Revolut Group Pocket**.
+**Mișu** is our building's community cat assistant. It helps us coordinate meals, food stock, and vet visits/treatments via a **mobile-friendly live dashboard ([Live Status](https://misu.158.101.178.78.nip.io))** and public read-only (*Viewer*) Google Sheet, while the shared kitty runs separately inside a **Revolut Group Pocket**.
 
 ---
 

@@ -6,7 +6,7 @@
   <img src="assets/misu.jpg" alt="Mișu — pisoiul nostru comunitar" width="440" />
 </p>
 
-**Mișu** este asistentul pisoiului nostru comunitar. Ne ajută să ținem evidența meselor, stocului de hrană și vizitelor/tratamentelor la veterinar cu **pagină live pentru telefon ([Status Live](https://misu.158.101.178.78.sslip.io))** + Google Sheet public (*Doar citire*), iar pușculița comună funcționează separat în **Revolut Group Pocket**.
+**Mișu** este asistentul pisoiului nostru comunitar. Ne ajută să ținem evidența meselor, stocului de hrană și vizitelor/tratamentelor la veterinar cu **pagină live pentru telefon ([Status Live](https://misu.158.101.178.78.nip.io))** + Google Sheet public (*Doar citire*), iar pușculița comună funcționează separat în **Revolut Group Pocket**.
 
 ---
 

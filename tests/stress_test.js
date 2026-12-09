@@ -690,7 +690,7 @@ runTest('15. 0-token HELP shortcut (misu ajutor / comenzi / ce stii sa faci)', (
   for (const q of helpQueries) {
     const r = env.post({ text: q.text, senderId: '0788888881', isGroup: q.isGroup });
     assert(r.ok === true && r.intent === 'HELP' && r.tokensUsed === 0, 'Help shortcut should use 0 tokens for: ' + q.text);
-    assert(r.reply.includes('Revolut Group Pocket:') && r.reply.includes('@revtag') && r.reply.includes('Status live:') && r.reply.includes('https://misu.158.101.178.78.sslip.io'), 'Help menu must include Group Pocket @revtag info and Dashboard link: ' + r.reply);
+    assert(r.reply.includes('Revolut Group Pocket:') && r.reply.includes('@revtag') && r.reply.includes('Status live:') && r.reply.includes('https://misu.158.101.178.78.nip.io'), 'Help menu must include Group Pocket @revtag info and Dashboard link: ' + r.reply);
   }
   assert(env.geminiCallCount() === 0, 'Help shortcut must make 0 Gemini calls');
 
@@ -1256,17 +1256,17 @@ runTest('28. Oracle Web UI: doGet?action=dashboard JSON, WEBHOOK_SECRET guard, &
   assert(dash.ok === true && dash.meals.today === 1 && dash.meals.target === 2, 'Dashboard must include meals progress');
   assert(dash.stock.length >= 2 && dash.vetVisits.length === 1 && dash.treatments.length === 1, 'Dashboard must include stock, vet, and treatments');
   assert(dash.recentFeedings.length === 1 && /^usr_[0-9a-f]{8}$/.test(dash.recentFeedings[0].userId) && !dash.recentFeedings[0].userId.includes('40711223344'), 'Dashboard feedings must mask User_ID');
-  assert(dash.links.dashboard === 'https://misu.158.101.178.78.sslip.io', 'Dashboard link must match default Oracle HTTPS URL');
+  assert(dash.links.dashboard === 'https://misu.158.101.178.78.nip.io', 'Dashboard link must match default Oracle HTTPS URL');
 
   // Quick status & group description must use Dashboard URL instead of Google Sheet URL
   const stRes = env.post({ text: 'Mișu status', senderId: '0733333333', senderName: 'Maria', isGroup: true }, { secret: 'dash-sec' });
-  assert(stRes.reply.includes('https://misu.158.101.178.78.sslip.io') && !stRes.reply.includes('docs.google.com'), 'Status reply must link to Oracle Web UI instead of Google Sheet: ' + stRes.reply);
+  assert(stRes.reply.includes('https://misu.158.101.178.78.nip.io') && !stRes.reply.includes('docs.google.com'), 'Status reply must link to Oracle Web UI instead of Google Sheet: ' + stRes.reply);
 
   const pollRes = env.post({ source: 'proactive_poll', chatId: '120363428872022099@g.us' }, { secret: 'dash-sec' });
-  assert(pollRes.groupDescription.includes('https://misu.158.101.178.78.sslip.io') && !pollRes.groupDescription.includes('docs.google.com'), 'Group description must use Oracle Web UI link: ' + pollRes.groupDescription);
+  assert(pollRes.groupDescription.includes('https://misu.158.101.178.78.nip.io') && !pollRes.groupDescription.includes('docs.google.com'), 'Group description must use Oracle Web UI link: ' + pollRes.groupDescription);
 
-  const cfgRes = env.ctx.applyDashboardLinkConfig('https://misu.158.101.178.78.sslip.io');
-  assert(cfgRes.ok === true && cfgRes.link_dashboard_public === 'https://misu.158.101.178.78.sslip.io', 'applyDashboardLinkConfig must succeed');
+  const cfgRes = env.ctx.applyDashboardLinkConfig('https://misu.158.101.178.78.nip.io');
+  assert(cfgRes.ok === true && cfgRes.link_dashboard_public === 'https://misu.158.101.178.78.nip.io', 'applyDashboardLinkConfig must succeed');
 });
 
 if (failures.length > 0) {

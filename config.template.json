@@ -15,7 +15,7 @@
   "context_grup_scurt": true,
   "frecventa_barfa_grup_1la1": 3,
   "link_sheet_public": "https://docs.google.com/spreadsheets/d/ID_FISIER_MISU/edit?usp=sharing",
-  "link_dashboard_public": "https://misu.158.101.178.78.sslip.io",
+  "link_dashboard_public": "https://misu.158.101.178.78.nip.io",
   "link_ghid_vecini": "https://github.com/cassianNITU/misu-community-cat-bot/blob/main/GHID_VECINI.md",
   "fereastra_anti_duplicat_min": 15,
   "limita_mesaje_zi_user": 12,
