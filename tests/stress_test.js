@@ -672,6 +672,12 @@ runTest('14. WEBHOOK_SECRET anti-spoofing + short CacheService conversation memo
   const geminiCall = env.urlCalls.find(c => c.url.includes('generativelanguage.googleapis.com'));
   assert(geminiCall && !geminiCall.url.includes('?key=') && geminiCall.opts.headers && geminiCall.opts.headers['x-goog-api-key'] === 'test-gemini-key',
     'Gemini API key must be sent via x-goog-api-key header, not URL query string');
+
+  // syncReply: true (used by Baileys bridge) must NOT push duplicate reply via WHATSAPP_API_URL
+  const waBefore = env.waPushCount();
+  const syncTurn = env.post({ text: 'Misu status', senderId: '0777777777', isGroup: false, syncReply: true, secret: 'super-secret-token' });
+  assert(syncTurn.ok === true && syncTurn.reply && env.waPushCount() === waBefore,
+    'syncReply: true must not trigger outbound WHATSAPP_API_URL push');
 });
 
 if (failures.length > 0) {

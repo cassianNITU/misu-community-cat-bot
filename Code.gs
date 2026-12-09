@@ -1612,6 +1612,7 @@ function extractIncomingMessage_(raw) {
       chatId: String(raw.chatId || raw.groupId || senderId),
       isGroup: Boolean(raw.isGroup || (raw.chatId && String(raw.chatId).indexOf('@g.us') !== -1)),
       isReplyToBot: Boolean(raw.isReplyToBot),
+      syncReply: Boolean(raw.syncReply),
       fromMe: Boolean(raw.fromMe) || (botNum && normalizeId_(senderId) === botNum)
     };
   }
@@ -1638,7 +1639,7 @@ function extractIncomingMessage_(raw) {
 }
 
 function maybeSendReply_(incoming, text) {
-  if (!text || !incoming || !incoming.chatId) return false;
+  if (!text || !incoming || !incoming.chatId || incoming.syncReply) return false;
   return sendExternalMessage_(incoming.chatId, text);
 }
 

@@ -36,9 +36,10 @@ jobs:
             }
           }
 
-          for (const f of ['Code.gs', 'extras/auto_viewer_access.gs', 'extras/cleanup_stale_data.gs']) {
+          for (const f of ['Code.gs', 'extras/auto_viewer_access.gs', 'extras/cleanup_stale_data.gs', 'bridge/index.js']) {
             new vm.Script(fs.readFileSync(f, 'utf8'), { filename: f });
           }
+          JSON.parse(fs.readFileSync('bridge/package.json', 'utf8'));
 
           for (const md of ['README.md', 'README.en.md', 'DEPLOY.md', 'DEPLOY.en.md']) {
             const txt = fs.readFileSync(md, 'utf8');

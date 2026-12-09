@@ -1,0 +1,11 @@
+services:
+  misu-bridge:
+    build: .
+    container_name: misu-whatsapp-bridge
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - ./auth_info:/app/auth_info
+    ports:
+      - "3001:3001"

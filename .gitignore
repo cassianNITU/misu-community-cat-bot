@@ -4,6 +4,10 @@
 config.json
 .env
 .env.*
+!.env.example
+!bridge/.env.example
+bridge/auth_info/
+bridge/node_modules/
 
 # Dependencies & OS/Editor artifacts
 node_modules/

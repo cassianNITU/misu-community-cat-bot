@@ -35,6 +35,7 @@
 - [`DEPLOY.md`](DEPLOY.md) & [`DEPLOY.en.md`](DEPLOY.en.md) — Ghid pas cu pas de instalare și configurare
 - [`extras/auto_viewer_access.gs`](extras/auto_viewer_access.gs) — Script opțional pentru activarea automată a accesului public Viewer
 - [`extras/cleanup_stale_data.gs`](extras/cleanup_stale_data.gs) — Script opțional pentru programarea și rularea curățării periodice
+- [`bridge/`](bridge/README.md) — Bridge WhatsApp gratuit pe Node.js + Baileys (`index.js`, `Dockerfile`, `docker-compose.yml`) pentru VPS (ex. București)
 - [`tests/stress_test.js`](tests/stress_test.js) & [`.github/workflows/ci.yml`](.github/workflows/ci.yml) — Suită automată de 14 scenarii de stress test și verificare CI
 - [`.clasp.json.example`](.clasp.json.example), [`.claspignore`](.claspignore) & [`appsscript.json`](appsscript.json) — Configurare opțională pentru deploy din CLI cu `clasp`
 

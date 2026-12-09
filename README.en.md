@@ -35,6 +35,7 @@
 - [`DEPLOY.md`](DEPLOY.md) & [`DEPLOY.en.md`](DEPLOY.en.md) — Step-by-step deployment guide
 - [`extras/auto_viewer_access.gs`](extras/auto_viewer_access.gs) — Optional helper to enable public Viewer access automatically
 - [`extras/cleanup_stale_data.gs`](extras/cleanup_stale_data.gs) — Optional scheduled cleanup helper
+- [`bridge/`](bridge/README.md) — Free Node.js + Baileys WhatsApp bridge (`index.js`, `Dockerfile`, `docker-compose.yml`) for Linux VPS hosting
 - [`tests/stress_test.js`](tests/stress_test.js) & [`.github/workflows/ci.yml`](.github/workflows/ci.yml) — Automated 14-suite stress test and CI verification
 - [`.clasp.json.example`](.clasp.json.example), [`.claspignore`](.claspignore) & [`appsscript.json`](appsscript.json) — Optional `clasp` CLI deployment config
 
