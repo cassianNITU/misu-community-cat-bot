@@ -1258,9 +1258,13 @@ runTest('28. Oracle Web UI: doGet?action=dashboard JSON, WEBHOOK_SECRET guard, &
   assert(dash.recentFeedings.length === 1 && /^usr_[0-9a-f]{8}$/.test(dash.recentFeedings[0].userId) && !dash.recentFeedings[0].userId.includes('40711223344'), 'Dashboard feedings must mask User_ID');
   assert(dash.links.dashboard === 'https://misu.158.101.178.78.nip.io', 'Dashboard link must match default Oracle HTTPS URL');
 
-  // Quick status & group description must use Dashboard URL instead of Google Sheet URL
+  // Quick status (0-token), AI free-form STATUS, & group description must all use Dashboard URL instead of Google Sheet URL
   const stRes = env.post({ text: 'Mișu status', senderId: '0733333333', senderName: 'Maria', isGroup: true }, { secret: 'dash-sec' });
   assert(stRes.reply.includes('https://misu.158.101.178.78.nip.io') && !stRes.reply.includes('docs.google.com'), 'Status reply must link to Oracle Web UI instead of Google Sheet: ' + stRes.reply);
+
+  env.setGeminiResponder(() => ({ intent: 'STATUS', actiune_confirmata: false, reply: 'Mișu e prezent și are stoc suficient.' }));
+  const aiStRes = env.post({ text: 'Mișu, dă-ne situația completă pe azi', senderId: '0733333333', senderName: 'Maria', isGroup: true }, { secret: 'dash-sec' });
+  assert(aiStRes.reply.includes('https://misu.158.101.178.78.nip.io'), 'AI free-form STATUS reply must also attach live dashboard link: ' + aiStRes.reply);
 
   const pollRes = env.post({ source: 'proactive_poll', chatId: '120363428872022099@g.us' }, { secret: 'dash-sec' });
   assert(pollRes.groupDescription.includes('https://misu.158.101.178.78.nip.io') && !pollRes.groupDescription.includes('docs.google.com'), 'Group description must use Oracle Web UI link: ' + pollRes.groupDescription);

@@ -995,14 +995,16 @@ function executeActionAndBuildReply_(ss, cfg, incoming, ai, isAdmin, lang) {
             : 'Am înțeles! L-am notat pe Mișu ca plecat la plimbare — pun pauză pe alertele de mâncare până revine.');
       }
       const pres = getPresenceState_();
+      const statusUrl = getStatusPortalUrl_(cfg);
+      const urlSuffix = statusUrl ? (' | 📱 Status live: ' + statusUrl) : '';
       if (pres.state === 'Plecat') {
         return lang === 'en'
-          ? `🚶 Mișu was reported out wandering (${pres.timeStr} by ${pres.by}).`
-          : `🚶 Mișu a fost raportat plecat la plimbare (${pres.timeStr}, de către ${pres.by}).`;
+          ? `🚶 Mișu was reported out wandering (${pres.timeStr} by ${pres.by})${urlSuffix}`
+          : `🚶 Mișu a fost raportat plecat la plimbare (${pres.timeStr}, de către ${pres.by})${urlSuffix}`;
       }
       return lang === 'en'
-        ? `🟢 Mișu is currently marked present around the building${pres.timeStr ? ' (updated ' + pres.timeStr + (pres.by ? ' by ' + pres.by : '') + ')' : ''}.`
-        : `🟢 Mișu este prezent pe lângă bloc${pres.timeStr ? ' (actualizat ' + pres.timeStr + (pres.by ? ', ' + pres.by : '') + ')' : ''}.`;
+        ? `🟢 Mișu is currently marked present around the building${pres.timeStr ? ' (updated ' + pres.timeStr + (pres.by ? ' by ' + pres.by : '') + ')' : ''}${urlSuffix}`
+        : `🟢 Mișu este prezent pe lângă bloc${pres.timeStr ? ' (actualizat ' + pres.timeStr + (pres.by ? ', ' + pres.by : '') + ')' : ''}${urlSuffix}`;
     }
 
     if (intent === 'ACTUALIZARE_STOC') {
@@ -1023,6 +1025,15 @@ function executeActionAndBuildReply_(ss, cfg, incoming, ai, isAdmin, lang) {
 
     if (intent === 'AJUTOR') {
       return buildHelpReply_(cfg, lang);
+    }
+
+    if (intent === 'STATUS') {
+      const statusUrl = getStatusPortalUrl_(cfg);
+      const base = ai.reply || buildQuickStatusText_(ss, cfg, lang);
+      if (statusUrl && String(base).indexOf(statusUrl) === -1) {
+        return String(base).trim() + '\n📱 Status live: ' + statusUrl;
+      }
+      return base;
     }
 
     return ai.reply || buildQuickStatusText_(ss, cfg, lang);
@@ -1553,9 +1564,7 @@ function buildStateSnapshot_(ss, cfg, isGroup) {
     snapshot.tratamente_active = activeTreatments;
   }
 
-  if (!isGroup || !toBool_(cfg.context_grup_scurt, true)) {
-    snapshot.link_status_live = getStatusPortalUrl_(cfg);
-  }
+  snapshot.link_status_live = getStatusPortalUrl_(cfg);
   return snapshot;
 }
 

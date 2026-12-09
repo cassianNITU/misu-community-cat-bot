@@ -50,7 +50,7 @@ Mișu's live status (`🟢 Prezent la scară` / `🚶 Plecat la plimbare`, today
 
 - **Away:** *"Mișu e plecat la plimbare"* / *"Nu e pe la scară azi"* → switches `Despre_Misu` to `Plecat`, pauses feeding alerts (and broadcasts to the group if reported via private DM). If he stays away **≥ 24h**, Mișu sends at most one daily group check-in.
 - **Back:** *"S-a întors Mișu, e la ușă!"* (or logging any confirmed feeding / posting a **photo of Mișu**) → automatically flips both `Despre_Misu` and chat status back to **Prezent**.
-- **Instant chat check:** *"Mișu status"* / *"Mișu, unde e? E plecat?"* / *"Mișu, care e situația?"*
+- **Instant chat check (0 tokens, includes live link):** *"Mișu status"* / *"Mișu, unde e? E plecat?"* / *"Mișu, care e situația?"* → replies with current status plus the mobile dashboard link: https://misu.158.101.178.78.nip.io
 
 ### 🏥 Vet & Treatments
 - **Schedule, update, complete, or cancel visits (or send receipt/Rx photo):**
@@ -77,5 +77,6 @@ In addition to replying to messages, Mișu can post automatic group reminders wh
 
 ---
 
-## 4. Public Transparency (Google Sheets)
-Every neighbor gets a **Viewer (read-only)** link to inspect `Despre_Misu` (live `Prezent`/`Plecat` banner + mobile tap menu to every tab), `Jurnal_Hranire`, `Stoc_Hrana`, `Vizite_Vet` (permanent medical history), and `Tratamente_Vet`.
+## 4. Live Mobile Web UI & Public Google Sheet
+- **📱 Live Mobile Dashboard:** [https://misu.158.101.178.78.nip.io](https://misu.158.101.178.78.nip.io) *(instant mobile view with zero Google login; automatically included by the bot in status, help, guide, and the WhatsApp Group Description).*
+- **📊 Google Sheet (Viewer / read-only):** inspect `Despre_Misu`, `Jurnal_Hranire`, `Stoc_Hrana`, `Vizite_Vet` (permanent medical history), and `Tratamente_Vet`.

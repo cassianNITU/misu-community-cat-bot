@@ -67,8 +67,8 @@ Fiind pisoi comunitar, Mișu mai pleacă prin cartier. Starea lui (`🟢 Prezent
   > Actualizează instant statusul live în `Despre_Misu`, pune pe pauză alertele de nehrănire (iar dacă îi scrii botului în privat, anunță automat și pe grup!). După **24 de ore** de `Plecat`, botul întreabă o dată pe zi în chat dacă l-a văzut cineva.
 - **Când revine:**
   - *„S-a întors Mișu, e la ușă!”* / *„A apărut la scară.”* *(plus orice hrănire confirmată sau **poză cu Mișu** postată pe grup îl trece automat înapoi pe **🟢 Prezent**)*
-- **Verificare rapidă în chat (instant, 0 tokeni):**
-  - *„Mișu status”* / *„Mișu, unde e? E plecat?”* / *„Mișu, care e situația?”*
+- **Verificare rapidă în chat (instant, 0 tokeni — include și link-ul live):**
+  - *„Mișu status”* / *„Mișu, unde e? E plecat?”* / *„Mișu, care e situația?”* → primești starea curentă și link-ul către pagina mobilă: https://misu.158.101.178.78.nip.io
 
 ---
 
@@ -99,8 +99,9 @@ Pe lângă răspunsurile la mesaje, Mișu poate trimite automat alerte pe grup c
 
 ---
 
-## 4. Ce găsești în tabelul public (Google Sheets)
-Toți vecinii au link de **Viewer (Doar citire)** — nimeni nu poate modifica manual datele din tabel, în afară de administrator/bot:
+## 4. Pagina Live (Telefon) & Tabelul Public (Google Sheets)
+- **📱 Status Live pentru telefon & web:** [https://misu.158.101.178.78.nip.io](https://misu.158.101.178.78.nip.io) *(se deschide instant fără login, fără scroll lateral pe iPhone/Android; botul îl trimite automat la `Mișu status`, `Mișu ajutor`, `Mișu ghid` și în Descrierea grupului).*
+- **📊 Google Sheet (Viewer / Doar citire)** — nimeni nu poate modifica manual datele din tabel, în afară de administrator/bot:
 0. **`Despre_Misu` (Status Live & Meniu Mobil)** — arată instant dacă Mișu e **`🟢 Prezent la scară`** sau **`🚶 Plecat la plimbare`**, mesele de azi și butoane clickabile direct către fiecare pagină (optime și pe telefon).
 1. **`Jurnal_Hranire`** — cine, când și ce i-a dat lui Mișu.
 2. **`Stoc_Hrana`** — câte plicuri și kg de bobițe mai avem.
