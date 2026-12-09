@@ -28,6 +28,7 @@ Acest ghid explică pas cu pas cum pui în funcțiune botul **misu** în mai pu�
    - `GEMINI_API_KEY`: cheia API din Google AI Studio (opțională dacă folosești doar modul Zero-AI)
    - `GEMINI_MODEL`: `gemini-3.5-flash-lite` (opțional, implicit)
    - `SHEET_ID`: ID-ul Spreadsheet-ului (opțional dacă scriptul este legat direct de Sheet)
+   - `ADMIN_EMAIL`: emailul administratorului/trezorierului pentru alertele instant la cererile de invitație în Group Pocket (opțional — implicit folosește emailul contului Google al proprietarului; rulează o dată `authorizeNotifications()` în editorul Apps Script ca să acorzi permisiunea `MailApp`)
    - Opțional pentru webhook/grup extern: `WHATSAPP_API_URL`, `WHATSAPP_TOKEN`, `GROUP_CHAT_ID`, `BOT_PHONE_NUMBER`, `WEBHOOK_VERIFY_TOKEN`, `WEBHOOK_SECRET` (recomandat pentru a preveni apeluri `POST` falsificate — trimite `?secret=...` în URL-ul Web App sau `secret` în JSON)
 
 ---

@@ -28,6 +28,7 @@ Follow these steps to deploy **misu** in under 15 minutes with minimal or zero r
    - `GEMINI_API_KEY`: Google AI Studio API key (optional if using Zero-AI mode only)
    - `GEMINI_MODEL`: `gemini-3.5-flash-lite` (optional, default)
    - `SHEET_ID`: Spreadsheet ID (optional when container-bound)
+   - `ADMIN_EMAIL`: treasurer/admin email for instant Revolut Group Pocket invite notifications (optional — defaults to the deploying owner's Google email; run `authorizeNotifications()` once in the Apps Script editor to grant `MailApp` permission)
    - Optional external webhook/group push settings: `WHATSAPP_API_URL`, `WHATSAPP_TOKEN`, `GROUP_CHAT_ID`, `BOT_PHONE_NUMBER`, `WEBHOOK_VERIFY_TOKEN`, `WEBHOOK_SECRET` (recommended to prevent spoofed `POST` requests — pass `?secret=...` in the Web App URL or `secret` in JSON)
 
 ---

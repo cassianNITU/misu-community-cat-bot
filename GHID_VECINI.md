@@ -45,7 +45,8 @@ Mișu înregistrează o masă **doar când confirmi clar că i-ai dat deja** (nu
   - *„Mișu, cum pot să donez?”* / *„Mișu, unde trimit bani?”*
   > Botul afișează automat link-ul **Revolut** și numele titularului.
 - **Revolut Group Pocket (invitație la cerere pe grup):**
-  - Avem și un **Group Pocket** dedicat lui Mișu în Revolut pentru transparență direct în aplicație; dacă vrei să intri, scrie pe grup că dorești invitație (trezorierul te adaugă manual — membrii pot contribui și vedea soldul, fără retragere).
+  - Avem și un **Group Pocket** dedicat lui Mișu în Revolut pentru transparență direct în aplicație; dacă vrei să intri, scrie pe grup *„Mișu, vreau invitație în Group Pocket”*.
+  - Botul îl anunță automat pe administrator prin email și îți trimite pașii rapizi (să îi lași `@revtag`-ul/numărul în privat și să activezi în Revolut *Profile → Privacy → Make me discoverable* ca să te poată adăuga în lista de prieteni/membri).
 - **Verifici câți bani mai sunt:**
   - *„Mișu, câți bani mai sunt în pușculiță?”* / *„Ce stoc avem?”*
 - **Ai donat sau ai cumpărat ceva:**

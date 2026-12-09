@@ -19,6 +19,7 @@ function createGasEnv(options = {}) {
 
   const cacheStore = {};
   const urlCalls = [];
+  const sentEmails = [];
   let sheetReadCount = 0;
 
   let geminiResponder = options.geminiResponder || (() => ({
@@ -170,7 +171,14 @@ function createGasEnv(options = {}) {
       })
     },
     Session: {
-      getScriptTimeZone: () => 'Europe/Bucharest'
+      getScriptTimeZone: () => 'Europe/Bucharest',
+      getEffectiveUser: () => ({ getEmail: () => 'trezorier@example.com' })
+    },
+    MailApp: {
+      getRemainingDailyQuota: () => 100,
+      sendEmail: (to, subject, body) => {
+        sentEmails.push({ to, subject, body });
+      }
     },
     Utilities: {
       sleep: () => {},
@@ -256,6 +264,7 @@ function createGasEnv(options = {}) {
     ss,
     scriptProps,
     urlCalls,
+    sentEmails,
     triggers,
     setNow: (isoOrDate) => { currentNow = new RealDate(isoOrDate); },
     advanceMinutes: (m) => { currentNow = new RealDate(currentNow.getTime() + m * 60000); },
@@ -923,8 +932,50 @@ runTest('20. Privacy: Script Properties overrides, masked User_IDs, & migrateSen
   assert(/^usr_[0-9a-f]{8}$/.test(lastDonRow[1]), 'Authorized Buget_Bloc row must still mask User_ID in Sheet');
 });
 
+runTest('21. Revolut Group Pocket invite requests: guided reply, masked log, MailApp alert & dedupe', () => {
+  const env = createGasEnv();
+  env.ctx.setupSheets();
+
+  env.setGeminiResponder(() => ({
+    intent: 'CERERE_POCKET',
+    actiune_confirmata: true,
+    reply: 'Sigur, anunț acum!'
+  }));
+
+  const res1 = env.post({
+    text: 'Mișu, vreau și eu invitație în Group Pocket! RevTag @andrei99',
+    senderId: '40777888999',
+    senderName: 'Andrei',
+    isGroup: true,
+    chatId: '120363000000@g.us'
+  });
+
+  assert(res1.ok === true, 'CERERE_POCKET request must succeed');
+  assert(res1.reply.includes('Make me discoverable') && res1.reply.includes('revolut.me/exemplu'), 'Reply must guide neighbor on Revolut steps + link: ' + res1.reply);
+  assert(env.sentEmails.length === 1, 'Expected 1 MailApp notification email, got ' + env.sentEmails.length);
+  assert(env.sentEmails[0].to === 'trezorier@example.com', 'Email must target owner email');
+  assert(env.sentEmails[0].body.includes('40777888999') && env.sentEmails[0].body.includes('@andrei99'), 'Private email must include contact & RevTag info');
+
+  // Verify Sheet log keeps User_ID masked
+  const proRows = env.ss.getSheetByName('Jurnal_Proactiv').getDataRange().getValues();
+  assert(proRows.length === 2 && proRows[1][1] === 'Cerere_Group_Pocket', 'Must log Cerere_Group_Pocket in Jurnal_Proactiv');
+  assert(!String(proRows[1][2]).includes('40777888999') && /usr_[0-9a-f]{8}/.test(proRows[1][2]), 'Public Sheet log must mask phone number');
+
+  // Repeat request within 10 min from same user -> dedupes email & Sheet row while still replying
+  const res2 = env.post({
+    text: 'Mișu, ai trimis pentru pocket?',
+    senderId: '40777888999',
+    senderName: 'Andrei',
+    isGroup: true,
+    chatId: '120363000000@g.us'
+  });
+  assert(res2.ok === true && res2.reply.includes('Make me discoverable'), 'Second request must still return guidance');
+  assert(env.sentEmails.length === 1, 'Duplicate request within 10 min must not spam admin email');
+  assert(env.ss.getSheetByName('Jurnal_Proactiv').getDataRange().getValues().length === 2, 'Duplicate request must not spam Jurnal_Proactiv');
+});
+
 if (failures.length > 0) {
   console.error('\nTOTAL FAILURES:', failures.length);
   process.exit(1);
 }
-console.log('\nALL 20 STRESS TEST SUITES PASSED!');
+console.log('\nALL 21 STRESS TEST SUITES PASSED!');

@@ -20,6 +20,7 @@
  * - ID_AUTORIZAT_PUSCULITA (recommended private override for Config key)
  * - REVOLUT_LINK           (optional private override for Config key)
  * - TITULAR_REVOLUT        (optional private override for Config key)
+ * - ADMIN_EMAIL            (optional email for Group Pocket invite alerts; defaults to owner)
  */
 
 const SHEET_TABS = {
@@ -92,7 +93,8 @@ const DOMAIN_KEYWORDS = [
   'stock', 'supply', 'need', 'salut', 'buna', 'neata', 'seara', 'hello', 'hi', 'ajutor', 'help',
   'ce face', 'pe unde', 'unde e',
   'plecat', 'plimbare', 'intors', 'venit', 'aparut', 'disparut', 'hoinar', 'cartier', 'vecini',
-  'usa', 'pres', 'lipseste', 'absent', 'prezent', 'acasa', 'afara', 'away', 'back', 'wandering', 'returned'
+  'usa', 'pres', 'lipseste', 'absent', 'prezent', 'acasa', 'afara', 'away', 'back', 'wandering', 'returned',
+  'pocket', 'invite', 'invitatie', 'invita', 'revtag', 'acces'
 ];
 
 // ============================================================================
@@ -806,7 +808,7 @@ function buildCompactSystemPrompt_(cfg, snapshot, incoming, esteAutorizat, lang,
     'Understand colloquial Romanian, diminutives, slang, and typos with or without diacritics: mancare/hrana/papa/papica, bobite/bobitze/boabe, conserva/pateu/plic, sominic/somnic/doarme, vet/vetrinar/veterinar/doctor.',
     styleNote,
     'Return ONLY compact single-line valid JSON (omit null/empty/unused fields) with keys:',
-    '{"reply":string,"intent":"HRANIRE|CUMPARATURA|DONATIE|CONFIRMARE_DONATIE|VIZITA_VET|TRATAMENT_VET|STATUS_PREZENTA|GHID|AJUTOR|STATUS|CHAT|IGNORE",',
+    '{"reply":string,"intent":"HRANIRE|CUMPARATURA|DONATIE|CONFIRMARE_DONATIE|VIZITA_VET|TRATAMENT_VET|STATUS_PREZENTA|CERERE_POCKET|GHID|AJUTOR|STATUS|CHAT|IGNORE",',
     '"actiune_confirmata":boolean,"prezent":boolean,"pisica_detectata":boolean,"tip_hrana":"Plicuri|Bobite_Kg|Apa|Altceva","cantitate":number,',
     '"sursa_plata":"Din_Casa|Bani_Proprii|Buget_Bloc","suma_ron":number,"nume_donator":string,',
     '"motiv_vet":string,"data_vet":string,"clinica_vet":string,"status_vet":"Programata|Efectuata","nume_tratament":string}',
@@ -818,6 +820,7 @@ function buildCompactSystemPrompt_(cfg, snapshot, incoming, esteAutorizat, lang,
     '5) STATUS_PREZENTA: set actiune_confirmata=true when neighbor reports Mișu is away/wandering (plecat, la plimbare, nu e la scară, nu l-am văzut, a ieșit, e hoinar, prin cartier -> prezent=false) or back (s-a întors, a apărut, e la ușă, pe preș, a venit -> prezent=true). For questions ("unde e?", "e plecat?"), set actiune_confirmata=false.',
     '6) Use intent="GHID" if user asks for the neighbor guide/tutorial/instructions link, or intent="AJUTOR" if user asks for a list of commands/what Mișu can do.',
     '7) PHOTOS: If an image is attached, set pisica_detectata=true if you see a cat/kitten, cat food bowl, or vet/pet care item. If ExplicitMentionOrReply=false (unmentioned group photo) and the photo is NOT about a cat/cat food/vet care (e.g. parking, utility bill, meme, random people), return {"intent":"IGNORE","pisica_detectata":false,"reply":""}. Never log HRANIRE/CUMPARATURA from a captionless photo unless clearly a pet receipt with caption.',
+    '8) Use intent="CERERE_POCKET" when user asks to join or requests an invite to Mișu\'s Revolut Group Pocket (e.g. "vreau invitație în Group Pocket", "adaugă-mă în pocket", "cum intru în group pocket").',
     'State: ' + JSON.stringify(snapshot)
   ].join('\n');
 }
@@ -1008,6 +1011,10 @@ function executeActionAndBuildReply_(ss, cfg, incoming, ai, esteAutorizat, lang)
       return lang === 'en'
         ? 'Mișu is currently marked as present around the building.'
         : 'Mișu este raportat prezent pe lângă bloc.';
+    }
+
+    if (intent === 'CERERE_POCKET') {
+      return handlePocketInviteRequest_(ss, cfg, incoming, lang);
     }
 
     if (intent === 'GHID') {
@@ -1936,6 +1943,7 @@ function getAdaptiveReplyBudget_(cfg, intent, isGroup) {
   if (
     normIntent === 'DONATIE' ||
     normIntent === 'CONFIRMARE_DONATIE' ||
+    normIntent === 'CERERE_POCKET' ||
     normIntent === 'VIZITA_VET' ||
     normIntent === 'TRATAMENT_VET' ||
     normIntent === 'CUMPARATURA'
@@ -2075,6 +2083,83 @@ function extractIncomingMessage_(raw) {
 function maybeSendReply_(incoming, text) {
   if (!text || !incoming || !incoming.chatId || incoming.syncReply) return false;
   return sendExternalMessage_(incoming.chatId, text);
+}
+
+/**
+ * Run once in the Apps Script editor to grant & verify MailApp quota for
+ * instant Revolut Group Pocket invite alert emails.
+ */
+function authorizeNotifications() {
+  const quota = MailApp.getRemainingDailyQuota();
+  const target = getAdminNotificationEmail_();
+  Logger.log('Notifications ready. Remaining MailApp quota: ' + quota + ' | Target configured: ' + Boolean(target));
+  return { ok: true, remainingDailyQuota: quota, targetConfigured: Boolean(target) };
+}
+
+function getAdminNotificationEmail_() {
+  const custom = getProp_('ADMIN_EMAIL', '');
+  if (custom) return String(custom).trim();
+  try {
+    if (Session && typeof Session.getEffectiveUser === 'function') {
+      const user = Session.getEffectiveUser();
+      if (user && typeof user.getEmail === 'function') {
+        return String(user.getEmail() || '').trim();
+      }
+    }
+  } catch (err) {
+    Logger.log('getAdminNotificationEmail_ error: ' + err);
+  }
+  return '';
+}
+
+function sendAdminAlertEmail_(subject, body) {
+  const to = getAdminNotificationEmail_();
+  if (!to || typeof MailApp === 'undefined') return false;
+  try {
+    MailApp.sendEmail(to, subject, body);
+    return true;
+  } catch (err) {
+    Logger.log('sendAdminAlertEmail_ error: ' + err);
+    return false;
+  }
+}
+
+function handlePocketInviteRequest_(ss, cfg, incoming, lang) {
+  const maskedUid = maskUserId_(incoming.senderId);
+  const cache = CacheService.getScriptCache();
+  const dedupeKey = 'pocket_req_' + maskedUid;
+
+  if (!cache.get(dedupeKey)) {
+    cache.put(dedupeKey, '1', 600);
+    const proSheet = ss.getSheetByName(SHEET_TABS.PROACTIV);
+    if (proSheet) {
+      proSheet.appendRow([
+        new Date(),
+        'Cerere_Group_Pocket',
+        incoming.senderName + ' (' + maskedUid + '): ' + String(incoming.text || '').slice(0, 140),
+        incoming.chatId || 'Chat'
+      ]);
+    }
+    const emailSubject = '🐾 [Mișu] Cerere invitație Revolut Group Pocket: ' + incoming.senderName;
+    const emailBody = [
+      'Un vecin a cerut invitație în Group Pocket-ul Revolut al lui Mișu:',
+      '',
+      'Nume WhatsApp: ' + incoming.senderName,
+      'Telefon / ID: ' + (incoming.senderId || '(necunoscut)'),
+      'Mesaj: ' + String(incoming.text || ''),
+      '',
+      'Pași rapizi în aplicația Revolut:',
+      '1. Salvează numărul de mai sus în agendă (dacă nu îl ai deja).',
+      '2. Deschide Revolut -> Home -> Group Pocket „Mișu” -> Members -> Add -> Invite.',
+      '3. Dacă nu apare, cere-i @revtag-ul sau verifică Profile -> Privacy -> Make me discoverable.'
+    ].join('\n');
+    sendAdminAlertEmail_(emailSubject, emailBody);
+  }
+
+  if (lang === 'en') {
+    return `I notified ${cfg.titular_revolut} about your Revolut Group Pocket invite request! DM your @revtag or phone number and enable Profile → Privacy → Make me discoverable in Revolut so they can invite you. You can also donate directly via ${cfg.revolut_link}.`;
+  }
+  return `Am anunțat administratorul (${cfg.titular_revolut}) că vrei invitație în Group Pocket-ul lui Mișu! Trimite-i în privat @revtag-ul sau numărul tău și activează în Revolut Profile → Privacy → Make me discoverable ca să te poată adăuga. Până atunci poți dona și direct pe ${cfg.revolut_link}.`;
 }
 
 function sendExternalMessage_(chatId, text) {

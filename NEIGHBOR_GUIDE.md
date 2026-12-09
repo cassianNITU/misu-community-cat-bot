@@ -33,7 +33,7 @@ Mișu only logs a meal when you **confirm it already happened** (not on question
 
 ### 💰 Donations & Piggy Bank
 - **Ask how to donate:** *"Mișu, cum pot să donez?"* (always displays the Revolut link & holder).
-- **Revolut Group Pocket (invite on request):** Mișu also has a shared Revolut **Group Pocket** — ask in the WhatsApp group if you'd like an invite (the treasurer adds you manually; members can view the pot and contribute).
+- **Revolut Group Pocket (invite on request):** Mișu also has a shared Revolut **Group Pocket** — write *"Mișu, vreau invitație în Group Pocket"* (or ask in English) and Mișu automatically emails the treasurer and guides you (send your `@revtag` / phone in DM and enable *Profile → Privacy → Make me discoverable* in Revolut).
 - **Check balance & stock:** *"Mișu, câți bani mai sunt?"* / *"What's the stock?"*
 - **Only the authorized treasurer** can deduct shared budget expenses (`Buget_Bloc`) or confirm pending donations.
 
