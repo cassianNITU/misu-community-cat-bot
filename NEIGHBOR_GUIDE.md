@@ -46,5 +46,21 @@ Mișu only logs a meal when you **confirm it already happened** (not on question
 
 ---
 
-## 3. Public Transparency (Google Sheets)
+## 3. How Proactive Group Alerts Work 🔔
+In addition to replying to messages, Mișu can post automatic group reminders when something needs attention, with **strict anti-spam rules**:
+
+- **Quiet hours (`22:00 – 08:00`):** Never posts proactive alerts at night.
+- **Anti-spam cap:** At most **2 proactive alerts per day**, spaced at least **6 hours** apart.
+
+**What triggers an alert:**
+1. **Long gap without a meal (`≥ 14 hours`):** If 14 hours pass without a confirmed feeding, Mișu asks **once** whether anyone has seen him or if he is out wandering *(automatically paused while marked **Plecat** / away, and never spams twice for the same meal)*.
+2. **Low food stock:** Alerts when shared stock drops to **≤ 5 pouches** or **≤ 1 kg kibble** *(also appends a brief note after a `Din_Casa` feeding)*.
+3. **Empty piggy bank (`≤ 0 RON`):** Reminds the group with the Revolut donation link and holder.
+4. **Upcoming vet visits:** Reminds starting **2 days before** (and up to 2 days past) while status is `Programata`.
+5. **Active daily treatments:** Reminds if an `Activ` treatment has not been checked off today *(automatically paused while marked **Plecat**)*.
+6. **Seasonal care (`Iarna` / `Canicula` / `Primavara_Purici`):** When enabled, reminds neighbors to check fresh water and shelter.
+
+---
+
+## 4. Public Transparency (Google Sheets)
 Every neighbor gets a **Viewer (read-only)** link to inspect `Jurnal_Hranire`, `Stoc_Hrana`, `Donatii_Bani` (permanent financial history), `Vizite_Vet` (permanent medical history), and `Tratamente_Vet`.

@@ -74,7 +74,23 @@ Fiind pisoi comunitar, Mișu mai pleacă prin cartier. Ca să nu trimită alerte
 
 ---
 
-## 3. Ce găsești în tabelul public (Google Sheets)
+## 3. Cum funcționează alertele automate pe grup 🔔
+Pe lângă răspunsurile la mesaje, Mișu poate trimite automat alerte pe grup când are nevoie de ajutor, dar **cu reguli stricte anti-spam**:
+
+- **Program de liniște (`22:00 – 08:00`):** Nu deranjează grupul noaptea.
+- **Limită anti-spam:** Maxim **2 anunțuri proactive pe zi** și cel puțin **6 ore** între două alerte.
+
+**Ce monitorizează și când anunță:**
+1. **Pauză lungă fără masă (`≥ 14 ore`):** Dacă au trecut 14 ore de la ultima hrănire confirmată, întreabă **o singură dată** dacă l-a văzut cineva pe la scară sau dacă e plecat la plimbare *(se pune automat pe pauză dacă îi spuneți că e **Plecat** și nu repetă mesajul)*.
+2. **Stoc mic de hrană:** Anunță când rezervele din casă ajung la **≤ 5 plicuri** sau **≤ 1 kg bobițe** *(și adaugă o notă scurtă și după ultima masă din casă)*.
+3. **Pușculiță la `0 RON`:** Reamintește discret cu link-ul Revolut dacă bugetul comun s-a epuizat.
+4. **Programări la veterinar:** Amintește cu **2 zile înainte** (și până la 2 zile după data programată) cât timp vizita apare `Programata`.
+5. **Tratamente zilnice active:** Dacă are un tratament `Activ` nebifat în ziua respectivă, trimite un reminder *(pauzat automat cât timp e **Plecat**)*.
+6. **Atenționări de sezon (`Iarna` / `Canicula` / `Primavara_Purici`):** Când este activ un sezon special, reamintește să verificăm apa și adăpostul.
+
+---
+
+## 4. Ce găsești în tabelul public (Google Sheets)
 Toți vecinii au link de **Viewer (Doar citire)** — nimeni nu poate modifica manual datele din tabel, în afară de administrator/bot:
 1. **`Jurnal_Hranire`** — cine, când și ce i-a dat lui Mișu.
 2. **`Stoc_Hrana`** — câte plicuri și kg de bobițe mai avem.
@@ -84,6 +100,6 @@ Toți vecinii au link de **Viewer (Doar citire)** — nimeni nu poate modifica m
 
 ---
 
-## 4. Bune practici pe grup
+## 5. Bune practici pe grup
 - Scrie mesaje **scurte și la obiect** (botul răspunde și el scurt, în 1–2 propoziții).
 - Există o limită zilnică anti-spam (implicit **12 mesaje/zi** per persoană către bot); tabelul public poate fi consultat oricând nelimitat.
