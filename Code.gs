@@ -3,7 +3,7 @@
  * License: MIT (2026)
  *
  * Single-file Google Apps Script backend for managing a community cat's
- * feeding log, food stock, transparent piggy bank (Revolut + Google Sheets),
+ * feeding log, food stock, Revolut Group Pocket invite requests (no money ledger),
  * vet visits, treatments, anti-spam/0-token filters, proactive group alerts,
  * and optional Zero-AI Google Form submissions.
  *
@@ -17,19 +17,14 @@
  * - BOT_PHONE_NUMBER     (optional bot phone/ID to prevent self-reply loops)
  * - WEBHOOK_SECRET       (optional shared secret checked on doPost via ?secret= or JSON secret)
  * - WEBHOOK_VERIFY_TOKEN (optional verify token for Meta GET hub.verify_token)
- * - ID_AUTORIZAT_PUSCULITA (recommended private override for Config key)
- * - REVOLUT_LINK           (optional private override for Config key)
- * - TITULAR_REVOLUT        (optional private override for Config key)
- * - ADMIN_EMAIL            (optional email for Group Pocket invite alerts; defaults to owner)
- * - REVOLUT_STRICT_POCKET  (optional "true" to only sync Revolut events matching REVOLUT_POCKET_NAME)
- * - REVOLUT_POCKET_NAME    (optional Revolut Pocket name filter, default: "Mișu")
+ * - ADMIN_EMAIL          (optional email for Group Pocket access alerts; defaults to owner)
+ * - ADMIN_PHONES         (optional comma-separated phones allowed 24h feeding corrections)
  */
 
 const SHEET_TABS = {
   CONFIG: 'Config',
   HRANIRE: 'Jurnal_Hranire',
   STOC: 'Stoc_Hrana',
-  DONATII: 'Donatii_Bani',
   VIZITE_VET: 'Vizite_Vet',
   TRATAMENTE_VET: 'Tratamente_Vet',
   LIMITE_ZI: 'Limite_Zi',
@@ -45,10 +40,6 @@ const DEFAULT_CONFIG = {
   max_sentences_per_reply: 2,
   context_grup_scurt: true,
   frecventa_barfa_grup_1la1: 3,
-  revolut_link: 'https://revolut.me/exemplu',
-  titular_revolut: 'Ion Popescu (Ap. 12)',
-  id_autorizat_pusculita: '40700000000',
-  nota_donatie: 'Donație voluntară pentru hrana și îngrijirea veterinară a lui Mișu. Pentru acces în Group Pocket-ul Revolut, cere invitație pe grup!',
   link_sheet_public: 'https://docs.google.com/spreadsheets/d/ID_FISIER_MISU/edit?usp=sharing',
   link_ghid_vecini: 'https://github.com/cassianNITU/misu-community-cat-bot/blob/main/GHID_VECINI.md',
   fereastra_anti_duplicat_min: 15,
@@ -70,7 +61,6 @@ const DEFAULT_CONFIG = {
   cooldown_poze_min: 10,
   retentie_jurnal_zile: 60,
   sterge_neconfirmate_zile: 7,
-  pastreaza_istoric_financiar: true,
   pastreaza_istoric_medical: true
 };
 
@@ -142,12 +132,7 @@ function doPost(e) {
       }
     }
 
-    // 0.5) Direct Revolut push-notification auto-sync (iOS Shortcuts / Android MacroDroid, 0 tokens)
-    if (isRevolutSyncPayload_(raw)) {
-      return jsonResponse_(handleRevolutNotificationSync_(raw, Boolean(webhookSecret)));
-    }
-
-    // 0.6) Pull-based proactive group check (HTTPS poll from WhatsApp bridge, 0 tokens)
+    // 0.5) Pull-based proactive group check (HTTPS poll from WhatsApp bridge, 0 tokens)
     if (raw.source === 'proactive_poll' || raw.type === 'proactive_poll') {
       const pollRes = verificaSiAnuntaPeGrup({
         skipExternalPush: true,
@@ -216,7 +201,6 @@ function doPost(e) {
         ok: true,
         intent: 'GUIDE',
         tokensUsed: 0,
-        este_autorizat_pusculita: isAuthorizedTreasurer_(incoming.senderId, cfg.id_autorizat_pusculita),
         reply: guideReply
       });
     }
@@ -228,15 +212,13 @@ function doPost(e) {
         ok: true,
         intent: 'HELP',
         tokensUsed: 0,
-        este_autorizat_pusculita: isAuthorizedTreasurer_(incoming.senderId, cfg.id_autorizat_pusculita),
         reply: helpReply
       });
     }
 
-    // 4) Deterministic phone/ID authorization for piggy bank deductions
-    const esteAutorizatPusculita = isAuthorizedTreasurer_(incoming.senderId, cfg.id_autorizat_pusculita);
+    const isAdmin = isAuthorizedAdmin_(incoming.senderId);
 
-    // 5) Call Gemini only after passing all 0-token filters
+    // 4) Call Gemini only after passing all 0-token filters
     const apiKey = getProp_('GEMINI_API_KEY', '');
     if (!apiKey) {
       const setupMsg = lang === 'en'
@@ -254,13 +236,12 @@ function doPost(e) {
       incoming,
       cfg,
       stateSnapshot,
-      esteAutorizatPusculita,
       lang,
       recentHistory,
       hasMentionOrReply
     );
 
-    // 6) Execute sheet actions under LockService and enforce adaptive business constraints
+    // 5) Execute sheet actions under LockService and enforce adaptive business constraints
     const aiIntent = stripDiacritics_(String(aiResult.intent || 'CHAT')).toUpperCase();
     if (aiIntent === 'IGNORE' && !hasMentionOrReply) {
       return jsonResponse_({ ok: true, ignored: true, reason: 'image_not_relevant' });
@@ -271,7 +252,7 @@ function doPost(e) {
       clearWatchdogAlerted_();
     }
 
-    const finalReply = executeActionAndBuildReply_(ss, cfg, incoming, aiResult, esteAutorizatPusculita, lang);
+    const finalReply = executeActionAndBuildReply_(ss, cfg, incoming, aiResult, isAdmin, lang);
     const boundedReply = enforceReplyConstraints_(finalReply, cfg, incoming.isGroup, lang, aiIntent);
 
     if (isUnmentionedGroupPhoto && boundedReply) {
@@ -283,7 +264,6 @@ function doPost(e) {
     return jsonResponse_({
       ok: true,
       intent: aiResult.intent || 'CHAT',
-      este_autorizat_pusculita: esteAutorizatPusculita,
       reply: boundedReply
     });
   } catch (err) {
@@ -324,10 +304,9 @@ function onFormSubmit(e) {
   const senderId = normalizeId_(senderIdRaw) || senderName;
   const actionType = stripDiacritics_(pick(['Tip actiune', 'Tip acțiune', 'Action type']).toLowerCase());
   const details = pick(['Tip hrana / Detalii', 'Tip hrană / Detalii', 'Details', 'Food type / Details']);
-  const qtyOrAmount = toNumber_(pick(['Cantitate / Suma RON', 'Cantitate / Sumă RON', 'Quantity / Amount RON']).replace(',', '.'), 1);
-  const paymentSourceRaw = pick(['Sursa platii', 'Sursa plății', 'Payment source']);
+  const qtyOrAmount = toNumber_(pick(['Cantitate', 'Cantitate / Suma RON', 'Cantitate / Sumă RON', 'Quantity']).replace(',', '.'), 1);
+  const paymentSourceRaw = pick(['Sursa hrana', 'Sursa hrană', 'Sursa platii', 'Sursa plății', 'Food source', 'Payment source']);
   const paymentSource = normalizePaymentSource_(paymentSourceRaw);
-  const esteAutorizat = isAuthorizedTreasurer_(senderId, cfg.id_autorizat_pusculita);
 
   const lock = LockService.getScriptLock();
   lock.waitLock(5000);
@@ -351,49 +330,23 @@ function onFormSubmit(e) {
           ? `Form: ${senderName} fed Mișu (${foodType}, ${paymentSource}).`
           : `Formular: ${senderName} l-a hrănit pe Mișu (${foodType}, ${paymentSource}).`) + (lowNote ? ' ' + lowNote : '');
       }
-    } else if (actionType.indexOf('donat') !== -1) {
-      logDonationEntry_(ss, {
-        senderId: senderId,
-        senderName: senderName,
-        tipMiscare: 'Donatie',
-        sumaRon: Math.abs(qtyOrAmount),
-        sursaPlata: 'Revolut',
-        autorizat: esteAutorizat,
-        confirmat: esteAutorizat,
-        descriere: details || 'Donație raportată prin Google Form'
-      });
+    } else if (actionType.indexOf('cumpar') !== -1 || actionType.indexOf('achiz') !== -1 || actionType.indexOf('purch') !== -1 || actionType.indexOf('stoc') !== -1 || actionType.indexOf('stock') !== -1) {
+      const foodType = normalizeFoodType_(details);
+      const delta = qtyOrAmount > 0 ? qtyOrAmount : 1;
+      setOrAdjustStock_(ss, foodType, delta, 'add', senderName);
       formGroupNotice = lang === 'en'
-        ? `Form: ${senderName} logged a ${Math.abs(qtyOrAmount)} RON donation${esteAutorizat ? '' : ' (pending confirmation)'}.`
-        : `Formular: ${senderName} a raportat o donație de ${Math.abs(qtyOrAmount)} RON${esteAutorizat ? '' : ' (în așteptare confirmare)'}.`;
-    } else if (actionType.indexOf('cumpar') !== -1 || actionType.indexOf('achiz') !== -1 || actionType.indexOf('purch') !== -1) {
-      const purRes = handlePurchase_(ss, {
-        senderId: senderId,
-        senderName: senderName,
-        sursaPlata: paymentSource,
-        sumaRon: Math.abs(qtyOrAmount),
-        autorizat: esteAutorizat,
-        details: details,
-        foodType: normalizeFoodType_(details),
-        stockDelta: 1
-      });
-      if (!purRes.rejectedUnauthorized) {
-        formGroupNotice = lang === 'en'
-          ? `Form: ${senderName} logged food purchase (${paymentSource}).`
-          : `Formular: ${senderName} a înregistrat o achiziție de hrană (${paymentSource}).`;
-      }
+        ? `Form: ${senderName} added stock (${foodType} +${delta}).`
+        : `Formular: ${senderName} a adăugat la stoc (${foodType} +${delta}).`;
     } else if (actionType.indexOf('vizita') !== -1 || actionType.indexOf('vet') !== -1 || actionType.indexOf('doctor') !== -1) {
       logVetVisit_(ss, {
         dataProgramata: formatDate_(new Date()),
         motiv: details || 'Control veterinar (Form)',
         clinica: '',
         costEstimativ: 0,
-        costFinal: paymentSource === 'Buget_Bloc' && esteAutorizat ? Math.abs(qtyOrAmount) : 0,
-        status: qtyOrAmount > 0 ? 'Efectuata' : 'Programata',
+        costFinal: 0,
+        status: 'Programata',
         responsabil: senderName,
-        observatii: 'Sursă plată: ' + paymentSource,
-        sursaPlata: paymentSource,
-        autorizat: esteAutorizat,
-        senderId: senderId
+        observatii: details || 'Din Google Form'
       });
       formGroupNotice = lang === 'en'
         ? `Form: ${senderName} logged a vet visit (${details || 'checkup'}).`
@@ -403,12 +356,6 @@ function onFormSubmit(e) {
       formGroupNotice = lang === 'en'
         ? `Form: ${senderName} checked off vet treatment (${details || 'active'}).`
         : `Formular: ${senderName} a bifat tratamentul (${details || 'activ'}).`;
-    } else if (actionType.indexOf('stoc') !== -1 || actionType.indexOf('stock') !== -1) {
-      const foodType = normalizeFoodType_(details);
-      adjustStock_(ss, foodType, qtyOrAmount, senderName);
-      formGroupNotice = lang === 'en'
-        ? `Form: ${senderName} updated stock (${foodType}).`
-        : `Formular: ${senderName} a actualizat stocul (${foodType}).`;
     }
   } finally {
     lock.releaseLock();
@@ -439,7 +386,6 @@ function curataDateNerelevante() {
   // Minimum safety floors prevent accidental data wipe from bad config values
   const retentieZile = Math.max(toNumber_(cfg.retentie_jurnal_zile, 60), 7);
   const stergeNeconfirmateZile = Math.max(toNumber_(cfg.sterge_neconfirmate_zile, 7), 1);
-  const keepFinancial = toBool_(cfg.pastreaza_istoric_financiar, true);
   const keepMedical = toBool_(cfg.pastreaza_istoric_medical, true);
 
   const lock = LockService.getScriptLock();
@@ -494,15 +440,11 @@ function curataDateNerelevante() {
       }
     }
 
-    // 4) SAFETY GUARDS: Donatii_Bani and Vizite_Vet are ALWAYS preserved!
-    if (keepFinancial) {
-      // Explicit no-op: Donatii_Bani rows are never deleted by curataDateNerelevante
-    }
+    // 4) SAFETY GUARDS: Vizite_Vet and Tratamente_Vet (and any legacy Donatii_Bani) are ALWAYS preserved!
     if (keepMedical) {
       // Explicit no-op: Vizite_Vet and Tratamente_Vet rows are never deleted by curataDateNerelevante
     }
-    // Hard safety guard even if config flags were altered: Donatii_Bani and Vizite_Vet are never purged here.
-    Logger.log('curataDateNerelevante completed (Donatii_Bani & Vizite_Vet preserved): ' + JSON.stringify(stats));
+    Logger.log('curataDateNerelevante completed (Vizite_Vet & Tratamente_Vet preserved): ' + JSON.stringify(stats));
     return stats;
   } finally {
     lock.releaseLock();
@@ -589,10 +531,6 @@ function setupSheets() {
       headers: ['Element', 'Cantitate_Curenta', 'Unitate', 'Prag_Alerta', 'Ultima_Actualizare', 'Actualizat_De']
     },
     {
-      name: SHEET_TABS.DONATII,
-      headers: ['Timestamp', 'User_ID', 'Nume_Vecin', 'Tip_Miscare', 'Suma_RON', 'Sursa_Plata', 'Autorizat_Pusculita', 'Confirmat', 'Descriere']
-    },
-    {
       name: SHEET_TABS.VIZITE_VET,
       headers: ['ID_Vizita', 'Data_Programata', 'Motiv', 'Clinica_Vet', 'Cost_Estimativ_RON', 'Cost_Final_RON', 'Status', 'Responsabil', 'Observatii']
     },
@@ -631,10 +569,6 @@ function setupSheets() {
       ['Max_Sentences_Per_Reply', DEFAULT_CONFIG.max_sentences_per_reply, 'Maxim propoziții per răspuns'],
       ['Context_Grup_Scurt', 'TRUE', 'Context compact pe grup pentru cost minim'],
       ['Frecventa_Barfa_Grup_1la1', DEFAULT_CONFIG.frecventa_barfa_grup_1la1, 'Frecvența replicilor jucăușe pe grup (1 din N)'],
-      ['Revolut_Link', DEFAULT_CONFIG.revolut_link, 'Link Revolut pentru donații'],
-      ['Titular_Revolut', DEFAULT_CONFIG.titular_revolut, 'Numele titularului Revolut'],
-      ['ID_Autorizat_Pusculita', DEFAULT_CONFIG.id_autorizat_pusculita, 'Telefon/ID autorizat să scadă din pușculiță'],
-      ['Nota_Donatie', DEFAULT_CONFIG.nota_donatie, 'Notă afișată la cererile de donație'],
       ['Link_Sheet_Public', DEFAULT_CONFIG.link_sheet_public, 'Link Google Sheets (Viewer) pentru transparență'],
       ['Link_Ghid_Vecini', DEFAULT_CONFIG.link_ghid_vecini, 'Link către ghidul de utilizare pentru vecini'],
       ['Fereastra_Anti_Duplicat_Min', DEFAULT_CONFIG.fereastra_anti_duplicat_min, 'Fereastră anti-duplicat hrănire (minute)'],
@@ -656,7 +590,6 @@ function setupSheets() {
       ['Cooldown_Poze_Min', DEFAULT_CONFIG.cooldown_poze_min, 'Cooldown (minute) între comentarii la poze fără menționare'],
       ['Retentie_Jurnal_Zile', DEFAULT_CONFIG.retentie_jurnal_zile, 'Zile păstrare jurnal hrănire și loguri'],
       ['Sterge_Neconfirmate_Zile', DEFAULT_CONFIG.sterge_neconfirmate_zile, 'Zile până la ștergerea intrărilor neconfirmate'],
-      ['Pastreaza_Istoric_Financiar', 'TRUE', 'Păstrează permanent Donatii_Bani'],
       ['Pastreaza_Istoric_Medical', 'TRUE', 'Păstrează permanent Vizite_Vet și Tratamente_Vet']
     ];
     cfgSheet.getRange(2, 1, rows.length, 3).setValues(rows);
@@ -706,12 +639,12 @@ function testGeminiConnection() {
 // CORE BUSINESS LOGIC & GEMINI INTEGRATION
 // ============================================================================
 
-function callGemini_(apiKey, userText, incoming, cfg, snapshot, esteAutorizat, lang, recentHistory, hasMentionOrReply) {
+function callGemini_(apiKey, userText, incoming, cfg, snapshot, lang, recentHistory, hasMentionOrReply) {
   const model = getProp_('GEMINI_MODEL', 'gemini-3.5-flash-lite');
   const url = 'https://generativelanguage.googleapis.com/v1beta/models/' +
     encodeURIComponent(model) + ':generateContent';
 
-  const systemPrompt = buildCompactSystemPrompt_(cfg, snapshot, incoming, esteAutorizat, lang, hasMentionOrReply);
+  const systemPrompt = buildCompactSystemPrompt_(cfg, snapshot, incoming, lang, hasMentionOrReply);
   // Reserve headroom for JSON wrapper tokens and detailed multi-sentence responses
   const maxTokens = Math.max(toNumber_(cfg.max_tokeni_raspuns, 160) + 220, 360);
 
@@ -724,7 +657,6 @@ function callGemini_(apiKey, userText, incoming, cfg, snapshot, esteAutorizat, l
   const userParts = [{
     text: 'Sender: ' + incoming.senderName +
       ' | IsGroup: ' + incoming.isGroup +
-      ' | AuthorizedTreasurer: ' + esteAutorizat +
       ' | ExplicitMentionOrReply: ' + (hasMentionOrReply !== false) +
       '\nMessage: ' + (userText || '[Neighbor shared a photo with no caption]')
   }];
@@ -776,8 +708,8 @@ function callGemini_(apiKey, userText, incoming, cfg, snapshot, esteAutorizat, l
   if (code < 200 || code >= 300) {
     Logger.log('Gemini HTTP ' + code + ': ' + body);
     const norm = stripDiacritics_(userText).toLowerCase();
-    if (/\b(donat|donez|revolut|cont|iban|transfer)\b/.test(norm)) {
-      return { intent: 'DONATIE', actiune_confirmata: false, reply: '' };
+    if (/\b(donat|donez|revolut|pocket|piggy|cont|iban|transfer)\b/.test(norm)) {
+      return { intent: 'CERERE_POCKET', actiune_confirmata: false, reply: '' };
     }
     return {
       intent: 'STATUS',
@@ -820,7 +752,7 @@ function callGemini_(apiKey, userText, incoming, cfg, snapshot, esteAutorizat, l
   }
 }
 
-function buildCompactSystemPrompt_(cfg, snapshot, incoming, esteAutorizat, lang, hasMentionOrReply) {
+function buildCompactSystemPrompt_(cfg, snapshot, incoming, lang, hasMentionOrReply) {
   const gossipMode = shouldAddGossip_(incoming.isGroup, cfg);
   const styleNote = incoming.isGroup && toBool_(cfg.context_grup_scurt, true)
     ? 'Group mode: extra concise, practical.' + (gossipMode ? ' Include 1 tiny playful cat remark.' : '')
@@ -830,34 +762,33 @@ function buildCompactSystemPrompt_(cfg, snapshot, incoming, esteAutorizat, lang,
   return [
     'You are "misu" (Mișu), a friendly community cat cared for by neighbors in an apartment building.',
     lang === 'en'
-      ? 'Reply ONLY in English: keep simple chat/confirmations to 1-' + baseMax + ' sentences, and use 3-5 sentences when full details are needed (STATUS report, VIZITA_VET, TRATAMENT_VET, DONATIE, CUMPARATURA).'
-      : 'Reply ONLY in natural Romanian WITH proper Romanian diacritics (ă, â, î, ș, ț) in every word, even if user wrote without diacritics: keep simple chat/confirmations to 1-' + baseMax + ' sentences, and use 3-5 sentences when full details are needed (STATUS report, VIZITA_VET, TRATAMENT_VET, DONATIE, CUMPARATURA).',
+      ? 'Reply ONLY in English: keep simple chat/confirmations to 1-' + baseMax + ' sentences, and use 3-5 sentences when full details are needed (STATUS report, VIZITA_VET, TRATAMENT_VET, CERERE_POCKET, CUMPARATURA).'
+      : 'Reply ONLY in natural Romanian WITH proper Romanian diacritics (ă, â, î, ș, ț) in every word, even if user wrote without diacritics: keep simple chat/confirmations to 1-' + baseMax + ' sentences, and use 3-5 sentences when full details are needed (STATUS report, VIZITA_VET, TRATAMENT_VET, CERERE_POCKET, CUMPARATURA).',
     'Understand colloquial Romanian, diminutives, slang, and typos with or without diacritics: mancare/hrana/papa/papica, bobite/bobitze/boabe, conserva/pateu/plic, sominic/somnic/doarme, vet/vetrinar/veterinar/doctor.',
     styleNote,
     'Return ONLY compact single-line valid JSON (omit null/empty/unused fields) with keys:',
-    '{"reply":string,"intent":"HRANIRE|CUMPARATURA|ACTUALIZARE_STOC|CORECTARE_HRANIRE|DONATIE|CONFIRMARE_DONATIE|VIZITA_VET|TRATAMENT_VET|STATUS_PREZENTA|CERERE_POCKET|GHID|AJUTOR|STATUS|CHAT|IGNORE",',
+    '{"reply":string,"intent":"HRANIRE|CUMPARATURA|ACTUALIZARE_STOC|CORECTARE_HRANIRE|VIZITA_VET|TRATAMENT_VET|STATUS_PREZENTA|CERERE_POCKET|GHID|AJUTOR|STATUS|CHAT|IGNORE",',
     '"actiune_confirmata":boolean,"prezent":boolean,"pisica_detectata":boolean,"tip_hrana":"Plicuri|Bobite_Kg|Pateu|Conserva|Apa|Altceva","cantitate":number,',
     '"mod_stoc":"set|add|subtract","articole_stoc":[{"tip_hrana":string,"cantitate":number,"mod_stoc":"set|add|subtract"}],',
-    '"sursa_plata":"Din_Casa|Bani_Proprii|Buget_Bloc","suma_ron":number,"nume_donator":string,',
+    '"sursa_plata":"Din_Casa|Bani_Proprii",',
     '"motiv_vet":string,"data_vet":string,"clinica_vet":string,"status_vet":"Programata|Efectuata|Anulata",',
     '"nume_tratament":string,"actiune_tratament":"administrate|start|update|complete|cancel","doza_frecventa":string,"zile_tratament":number,"data_start_tratament":string,"data_sfarsit_tratament":string}',
     'Rules:',
     '1) HRANIRE: set actiune_confirmata=true ONLY if user explicitly confirms Mișu was ALREADY fed (never for questions/guesses like "did he eat?").',
-    '2) 3 payment sources: Din_Casa (ONLY if user explicitly mentions shared stock: din stoc, din rezerva, cutia de pe scară, din casă), Bani_Proprii (DEFAULT if stock or piggy bank is NOT mentioned, or brought from home / de acasă / din banii mei), Buget_Bloc (from Mișu\'s piggy bank / Group Pocket / pușculița lui Mișu).',
-    '3) Only AuthorizedTreasurer=' + esteAutorizat + ' can deduct negative suma_ron from Buget_Bloc or use CONFIRMARE_DONATIE.',
-    '4) For DONATIE always mention Revolut: ' + cfg.revolut_link + ' (' + cfg.titular_revolut + '). Note: ' + cfg.nota_donatie,
+    '2) 2 food sources: Din_Casa (ONLY if user explicitly mentions shared stock: din stoc, din rezerva, cutia de pe scară, din casă), Bani_Proprii (DEFAULT if stock is NOT mentioned, or brought from home / de acasă / din banii mei).',
+    '3) Money is managed privately inside the Revolut Group Pocket — the bot never tracks money, balances, or personal Revolut links.',
+    '4) CERERE_POCKET: Use intent="CERERE_POCKET" whenever a user asks how to donate, asks about money/piggy bank/Revolut, or requests access/invite to Mișu\'s Revolut Group Pocket.',
     '5) STATUS_PREZENTA: set actiune_confirmata=true when neighbor reports Mișu is away/wandering (plecat, la plimbare, nu e la scară, nu l-am văzut, a ieșit, e hoinar, prin cartier -> prezent=false) or back (s-a întors, a apărut, e la ușă, pe preș, a venit -> prezent=true). For questions ("unde e?", "e plecat?"), set actiune_confirmata=false.',
     '6) Use intent="GHID" if user asks for the neighbor guide/tutorial/instructions link, or intent="AJUTOR" if user asks for a list of commands/what Mișu can do.',
     '7) PHOTOS: If an image is attached, set pisica_detectata=true if you see a cat/kitten, cat food bowl, or vet/pet care item. If ExplicitMentionOrReply=false (unmentioned group photo) and the photo is NOT about a cat/cat food/vet care (e.g. parking, utility bill, meme, random people), return {"intent":"IGNORE","pisica_detectata":false,"reply":""}. Never log HRANIRE/CUMPARATURA from a captionless photo unless clearly a pet receipt with caption.',
-    '8) Use intent="CERERE_POCKET" when user asks to join or requests an invite to Mișu\'s Revolut Group Pocket / piggy bank (e.g. "vreau invitație în Group Pocket", "adaugă-mă în pocket", "cum intru în piggy bank").',
-    '9) ACTUALIZARE_STOC: Any neighbor may set, add, or subtract food stock in Stoc_Hrana (including counting pouches/bags/cans from a photo with mention/caption). Use mod_stoc="set" for inventory totals ("mai sunt 4 plicuri", "corectează la 6 plicuri", photo stock counts) and "add"/"subtract" for adding/removing. Fill articole_stoc (or tip_hrana+cantitate) and clearly state updated numbers so the user can correct them.',
-    '10) CORECTARE_HRANIRE: When user corrects a recent feeding entry ("scuze, era pateu", "erau 2 plicuri", "am adus de acasă, nu din stoc"), set actiune_confirmata=true and return only corrected fields (tip_hrana, cantitate, sursa_plata).',
-    '11) VIZITA_VET & TRATAMENT_VET: Extract vet/treatment details from chat OR vet receipt/prescription photos. For VIZITA_VET use status_vet="Programata" (new or reschedule), "Efectuata", or "Anulata". For TRATAMENT_VET set actiune_tratament: "start" (schedule future/new treatment without giving a dose yet), "update" (change dose/duration), "administrate" (dose given now), or "complete"/"cancel" (finish treatment).',
+    '8) ACTUALIZARE_STOC: Any neighbor may set, add, or subtract food stock in Stoc_Hrana (including counting pouches/bags/cans from a photo with mention/caption). Use mod_stoc="set" for inventory totals ("mai sunt 4 plicuri", "corectează la 6 plicuri", photo stock counts) and "add"/"subtract" for adding/removing. Fill articole_stoc (or tip_hrana+cantitate) and clearly state updated numbers so the user can correct them.',
+    '9) CORECTARE_HRANIRE: When user corrects a recent feeding entry ("scuze, era pateu", "erau 2 plicuri", "am adus de acasă, nu din stoc"), set actiune_confirmata=true and return only corrected fields (tip_hrana, cantitate, sursa_plata).',
+    '10) VIZITA_VET & TRATAMENT_VET: Extract vet/treatment details from chat OR vet receipt/prescription photos. For VIZITA_VET use status_vet="Programata" (new or reschedule), "Efectuata", or "Anulata". For TRATAMENT_VET set actiune_tratament: "start" (schedule future/new treatment without giving a dose yet), "update" (change dose/duration), "administrate" (dose given now), or "complete"/"cancel" (finish treatment).',
     'State: ' + JSON.stringify(snapshot)
   ].join('\n');
 }
 
-function executeActionAndBuildReply_(ss, cfg, incoming, ai, esteAutorizat, lang) {
+function executeActionAndBuildReply_(ss, cfg, incoming, ai, isAdmin, lang) {
   const intent = stripDiacritics_(String(ai.intent || 'CHAT')).toUpperCase();
   const lock = LockService.getScriptLock();
   lock.waitLock(5000);
@@ -896,25 +827,6 @@ function executeActionAndBuildReply_(ss, cfg, incoming, ai, esteAutorizat, lang)
           : `Stai așa! ${feedRes.lastUser} l-a hrănit deja pe Mișu acum ${feedRes.minutesAgo} min (anti-duplicat ${cfg.fereastra_anti_duplicat_min} min).`;
       }
 
-      if (feedRes.paymentSource === 'Buget_Bloc' && toNumber_(ai.suma_ron, 0) > 0) {
-        if (esteAutorizat) {
-          logDonationEntry_(ss, {
-            senderId: incoming.senderId,
-            senderName: incoming.senderName,
-            tipMiscare: 'Cheltuiala_Hrana',
-            sumaRon: -Math.abs(toNumber_(ai.suma_ron, 0)),
-            sursaPlata: 'Buget_Bloc',
-            autorizat: true,
-            confirmat: true,
-            descriere: 'Hrană Buget_Bloc: ' + feedRes.foodType
-          });
-        } else {
-          return lang === 'en'
-            ? `Feeding logged, but only ${cfg.titular_revolut} can deduct from Mișu's piggy bank.`
-            : `Hrănirea a fost notată, dar doar ${cfg.titular_revolut} poate scădea sume din pușculița lui Mișu.`;
-        }
-      }
-
       const lowStockNote = getLowStockWarning_(ss, cfg, lang);
       let baseReply = ai.reply || (lang === 'en' ? 'Purr! Feeding logged.' : 'Miau, mulțumesc! Am notat hrănirea.');
       if (lowStockNote) {
@@ -928,76 +840,23 @@ function executeActionAndBuildReply_(ss, cfg, incoming, ai, esteAutorizat, lang)
       return baseReply;
     }
 
-    if (intent === 'DONATIE') {
-      const suma = Math.abs(toNumber_(ai.suma_ron, 0));
-      if (ai.actiune_confirmata && suma > 0) {
-        logDonationEntry_(ss, {
-          senderId: incoming.senderId,
-          senderName: incoming.senderName,
-          tipMiscare: 'Donatie',
-          sumaRon: suma,
-          sursaPlata: 'Revolut',
-          autorizat: esteAutorizat,
-          confirmat: esteAutorizat,
-          descriere: incoming.text.slice(0, 120)
-        });
-      }
-      const donationInfo = `Revolut: ${cfg.revolut_link} (${cfg.titular_revolut}) — ${cfg.nota_donatie}`;
-      if (ai.reply && ai.reply.indexOf(cfg.revolut_link) !== -1 && ai.reply.indexOf(cfg.titular_revolut) !== -1) {
-        const noteLower = String(cfg.nota_donatie || '').toLowerCase();
-        if (noteLower.indexOf('pocket') !== -1 && ai.reply.toLowerCase().indexOf('pocket') === -1) {
-          return ai.reply + ' ' + cfg.nota_donatie;
-        }
-        return ai.reply;
-      }
-      return donationInfo;
-    }
-
-    if (intent === 'CONFIRMARE_DONATIE') {
-      if (!esteAutorizat) {
-        return lang === 'en'
-          ? `Only ${cfg.titular_revolut} is authorized to confirm pending donations.`
-          : `Doar ${cfg.titular_revolut} este autorizat să confirme donațiile în așteptare.`;
-      }
-      const confRes = confirmPendingDonations_(ss, ai.nume_donator || '', toNumber_(ai.suma_ron, 0));
-      if (confRes.confirmedCount === 0) {
-        return lang === 'en'
-          ? 'There are no matching pending donations to confirm.'
-          : 'Nu există donații în așteptare care să corespundă pentru confirmare.';
-      }
-      const newBalance = getPiggyBankBalance_(ss);
-      return lang === 'en'
-        ? `Confirmed ${confRes.confirmedCount} donation(s) (+${confRes.totalRon} RON). New piggy bank balance: ${newBalance} RON.`
-        : `Am confirmat ${confRes.confirmedCount} donație/donații (+${confRes.totalRon} RON). Sold nou pușculiță: ${newBalance} RON.`;
+    if (intent === 'DONATIE' || intent === 'CONFIRMARE_DONATIE' || intent === 'CERERE_POCKET') {
+      return handlePocketInviteRequest_(ss, cfg, incoming, lang);
     }
 
     if (intent === 'CUMPARATURA') {
-      const sursa = normalizePaymentSource_(ai.sursa_plata);
-      const suma = Math.abs(toNumber_(ai.suma_ron, 0));
       if (ai.actiune_confirmata) {
-        const res = handlePurchase_(ss, {
-          senderId: incoming.senderId,
+        handlePurchase_(ss, {
           senderName: incoming.senderName,
-          sursaPlata: sursa,
-          sumaRon: suma,
-          autorizat: esteAutorizat,
-          details: incoming.text.slice(0, 120),
           foodType: normalizeFoodType_(ai.tip_hrana),
           stockDelta: toNumber_(ai.cantitate, 1) || 1
         });
-        if (res.rejectedUnauthorized) {
-          return lang === 'en'
-            ? `Only ${cfg.titular_revolut} is authorized to deduct ${suma} RON from Mișu's piggy bank.`
-            : `Doar ${cfg.titular_revolut} este autorizat să scadă ${suma} RON din pușculița lui Mișu.`;
-        }
       }
-      return ai.reply || (lang === 'en' ? 'Purchase recorded in the sheet.' : 'Achiziția a fost înregistrată în tabel.');
+      return ai.reply || (lang === 'en' ? 'Stock updated from your purchase.' : 'Am actualizat stocul din cumpărătură.');
     }
 
     if (intent === 'VIZITA_VET') {
       if (ai.actiune_confirmata) {
-        const sursa = ai.sursa_plata ? normalizePaymentSource_(ai.sursa_plata) : 'Bani_Proprii';
-        const suma = Math.abs(toNumber_(ai.suma_ron, 0));
         const statusVet = /^(efectuata?|finalizata?|completed|done)$/i.test(stripDiacritics_(String(ai.status_vet || '')))
           ? 'Efectuata'
           : (/^(anulata?|cancelled|canceled)$/i.test(stripDiacritics_(String(ai.status_vet || ''))) ? 'Anulata' : 'Programata');
@@ -1005,20 +864,12 @@ function executeActionAndBuildReply_(ss, cfg, incoming, ai, esteAutorizat, lang)
           dataProgramata: ai.data_vet || '',
           motiv: ai.motiv_vet || '',
           clinica: ai.clinica_vet || '',
-          costEstimativ: statusVet === 'Programata' ? suma : 0,
-          costFinal: statusVet === 'Efectuata' ? suma : 0,
+          costEstimativ: 0,
+          costFinal: 0,
           status: statusVet,
           responsabil: incoming.senderName,
-          observatii: incoming.text.slice(0, 100),
-          sursaPlata: sursa,
-          autorizat: esteAutorizat,
-          senderId: incoming.senderId
+          observatii: incoming.text.slice(0, 100)
         });
-        if (res.rejectedUnauthorized) {
-          return lang === 'en'
-            ? `Vet visit saved, but only ${cfg.titular_revolut} can deduct the cost from Mișu's piggy bank.`
-            : `Vizita vet a fost salvată, dar doar ${cfg.titular_revolut} poate scădea costul din pușculița lui Mișu.`;
-        }
         if (ai.reply) return ai.reply;
         return lang === 'en'
           ? `Vet visit (${res.id}) ${res.updated ? 'updated' : 'saved'} as ${res.status}.`
@@ -1099,7 +950,7 @@ function executeActionAndBuildReply_(ss, cfg, incoming, ai, esteAutorizat, lang)
     }
 
     if (intent === 'CORECTARE_HRANIRE') {
-      return handleCorrectFeedingIntent_(ss, cfg, incoming, ai, esteAutorizat, lang);
+      return handleCorrectFeedingIntent_(ss, cfg, incoming, ai, isAdmin, lang);
     }
 
     if (intent === 'CERERE_POCKET') {
@@ -1170,85 +1021,10 @@ function handleConfirmedFeeding_(ss, cfg, opts) {
 }
 
 function handlePurchase_(ss, opts) {
-  const sursa = opts.sursaPlata;
-  if (sursa === 'Buget_Bloc') {
-    if (!opts.autorizat) {
-      return { rejectedUnauthorized: true };
-    }
-    if (opts.sumaRon > 0) {
-      logDonationEntry_(ss, {
-        senderId: opts.senderId,
-        senderName: opts.senderName,
-        tipMiscare: 'Cheltuiala_Buget_Bloc',
-        sumaRon: -Math.abs(opts.sumaRon),
-        sursaPlata: 'Buget_Bloc',
-        autorizat: true,
-        confirmat: true,
-        descriere: opts.details || 'Achiziție din Buget_Bloc'
-      });
-    }
-  } else if (sursa === 'Bani_Proprii') {
-    // Transparent log with 0 RON deduction from piggy bank
-    logDonationEntry_(ss, {
-      senderId: opts.senderId,
-      senderName: opts.senderName,
-      tipMiscare: 'Achizitie_Bani_Proprii',
-      sumaRon: 0,
-      sursaPlata: 'Bani_Proprii',
-      autorizat: opts.autorizat,
-      confirmat: true,
-      descriere: opts.details || 'Achiziție din bani proprii'
-    });
+  if (opts.foodType === 'Plicuri' || opts.foodType === 'Bobite_Kg' || opts.foodType === 'Pateu' || opts.foodType === 'Conserva') {
+    setOrAdjustStock_(ss, opts.foodType, Math.abs(opts.stockDelta || 1), 'add', opts.senderName);
   }
-
-  if (opts.foodType === 'Plicuri' || opts.foodType === 'Bobite_Kg') {
-    adjustStock_(ss, opts.foodType, Math.abs(opts.stockDelta || 1), opts.senderName);
-  }
-  return { rejectedUnauthorized: false };
-}
-
-function confirmPendingDonations_(ss, donorNameFilter, amountFilter) {
-  const donSheet = ss.getSheetByName(SHEET_TABS.DONATII);
-  if (!donSheet || donSheet.getLastRow() <= 1) {
-    return { confirmedCount: 0, totalRon: 0 };
-  }
-
-  const data = donSheet.getDataRange().getValues();
-  const normFilter = stripDiacritics_(String(donorNameFilter || '').toLowerCase()).trim();
-  let confirmedCount = 0;
-  let totalRon = 0;
-
-  for (let r = data.length - 1; r >= 1; r--) {
-    if (String(data[r][7]).toUpperCase() === 'TRUE') continue;
-    if (String(data[r][3]) !== 'Donatie') continue;
-    const rowName = stripDiacritics_(String(data[r][2] || '').toLowerCase());
-    const rowAmount = toNumber_(data[r][4], 0);
-    const nameMatch = !normFilter || rowName.indexOf(normFilter) !== -1;
-    const amountMatch = !amountFilter || Math.abs(rowAmount - amountFilter) < 0.01;
-    if (nameMatch && amountMatch) {
-      donSheet.getRange(r + 1, 7, 1, 2).setValues([['TRUE', 'TRUE']]);
-      confirmedCount++;
-      totalRon += rowAmount;
-      if (normFilter || amountFilter) break; // confirm specific match when targeted
-    }
-  }
-
-  return { confirmedCount: confirmedCount, totalRon: Math.round(totalRon * 100) / 100 };
-}
-
-function logDonationEntry_(ss, entry) {
-  const donSheet = ss.getSheetByName(SHEET_TABS.DONATII);
-  donSheet.appendRow([
-    new Date(),
-    maskUserId_(entry.senderId),
-    entry.senderName,
-    entry.tipMiscare,
-    entry.sumaRon,
-    entry.sursaPlata,
-    entry.autorizat ? 'TRUE' : 'FALSE',
-    entry.confirmat ? 'TRUE' : 'FALSE',
-    entry.descriere || ''
-  ]);
+  return { ok: true };
 }
 
 function logVetVisit_(ss, visit) {
@@ -1313,22 +1089,7 @@ function logVetVisit_(ss, visit) {
     ]);
   }
 
-  if (targetStatus === 'Efectuata' && visit.costFinal > 0 && visit.sursaPlata === 'Buget_Bloc') {
-    if (!visit.autorizat) {
-      return { rejectedUnauthorized: true, id: id, updated: updated, status: targetStatus };
-    }
-    logDonationEntry_(ss, {
-      senderId: visit.senderId,
-      senderName: visit.responsabil,
-      tipMiscare: 'Cheltuiala_Vet',
-      sumaRon: -Math.abs(visit.costFinal),
-      sursaPlata: 'Buget_Bloc',
-      autorizat: true,
-      confirmat: true,
-      descriere: 'Vizită vet ' + id + ': ' + (visit.motiv || 'Cabinet')
-    });
-  }
-  return { rejectedUnauthorized: false, id: id, updated: updated, status: targetStatus };
+  return { id: id, updated: updated, status: targetStatus };
 }
 
 function parseTreatmentIntervalHours_(doseFreq) {
@@ -1551,7 +1312,7 @@ function handleStockUpdateIntent_(ss, cfg, incoming, ai, lang) {
   return reply;
 }
 
-function handleCorrectFeedingIntent_(ss, cfg, incoming, ai, esteAutorizat, lang) {
+function handleCorrectFeedingIntent_(ss, cfg, incoming, ai, isAdmin, lang) {
   const hrSheet = ss.getSheetByName(SHEET_TABS.HRANIRE);
   if (!hrSheet || hrSheet.getLastRow() <= 1) {
     return lang === 'en' ? 'There is no recent feeding entry to correct.' : 'Nu am găsit nicio hrănire recentă de corectat.';
@@ -1560,13 +1321,13 @@ function handleCorrectFeedingIntent_(ss, cfg, incoming, ai, esteAutorizat, lang)
   const data = hrSheet.getDataRange().getValues();
   const maskedUid = maskUserId_(incoming.senderId);
   const nowMs = new Date().getTime();
-  const maxAgeMs = (esteAutorizat ? 24 : 2) * 3600000;
+  const maxAgeMs = (isAdmin ? 24 : 2) * 3600000;
 
   let targetIdx = -1;
   for (let r = data.length - 1; r >= 1; r--) {
     const rowDate = parseDate_(data[r][0]);
     if (!rowDate || (nowMs - rowDate.getTime()) > maxAgeMs) break;
-    if (esteAutorizat || String(data[r][1]) === maskedUid) {
+    if (isAdmin || String(data[r][1]) === maskedUid) {
       targetIdx = r;
       break;
     }
@@ -1673,26 +1434,18 @@ function checkAndIncrementDailyLimit_(ss, senderId, senderName, cfg) {
 
 function buildStateSnapshot_(ss, cfg, isGroup) {
   const stock = getStockMap_(ss);
-  const balance = getPiggyBankBalance_(ss);
   const lastFeed = getLastConfirmedFeeding_(ss);
-  const pendingDonations = getPendingDonationsCount_(ss);
-
   const presence = getPresenceState_();
 
   const snapshot = {
     prezenta: presence.state === 'Plecat'
       ? ('Plecat (' + presence.timeStr + ', raportat de ' + presence.by + ')')
       : 'Prezent',
-    sold_pusculita_ron: balance,
     stoc_plicuri: stock.Plicuri || 0,
     stoc_bobite_kg: stock.Bobite_Kg || 0,
     sezon_special: cfg.sezon_special,
     ultima_hranire: lastFeed ? (lastFeed.foodType + ' (' + lastFeed.user + ' @ ' + lastFeed.timeStr + ')') : 'necunoscută'
   };
-
-  if (pendingDonations > 0) {
-    snapshot.donatii_neconfirmate = pendingDonations;
-  }
 
   const upcomingVet = [];
   const vetSheet = ss.getSheetByName(SHEET_TABS.VIZITE_VET);
@@ -1732,31 +1485,14 @@ function buildStateSnapshot_(ss, cfg, isGroup) {
   }
 
   if (!isGroup || !toBool_(cfg.context_grup_scurt, true)) {
-    snapshot.revolut_link = cfg.revolut_link;
-    snapshot.titular_revolut = cfg.titular_revolut;
     snapshot.link_sheet_public = cfg.link_sheet_public;
   }
   return snapshot;
 }
 
-function getPendingDonationsCount_(ss) {
-  const donSheet = ss.getSheetByName(SHEET_TABS.DONATII);
-  if (!donSheet || donSheet.getLastRow() <= 1) return 0;
-  const data = donSheet.getDataRange().getValues();
-  let count = 0;
-  for (let r = 1; r < data.length; r++) {
-    if (String(data[r][3]) === 'Donatie' && String(data[r][7]).toUpperCase() !== 'TRUE') {
-      count++;
-    }
-  }
-  return count;
-}
-
 function collectProactiveAlerts_(ss, cfg, now) {
   const alerts = [];
   const stock = getStockMap_(ss);
-  const balance = getPiggyBankBalance_(ss);
-
   const presence = getPresenceState_();
   const isAway = presence.state === 'Plecat';
 
@@ -1781,11 +1517,6 @@ function collectProactiveAlerts_(ss, cfg, now) {
   }
   if ((stock.Bobite_Kg || 0) <= toNumber_(cfg.prag_alerte_bobite_kg, 1)) {
     alerts.push('Stoc mic de bobițe (' + (stock.Bobite_Kg || 0) + ' kg).');
-  }
-
-  // Low budget
-  if (balance <= 0) {
-    alerts.push('Pușculița lui Mișu este la ' + balance + ' RON — Revolut: ' + cfg.revolut_link + ' (' + cfg.titular_revolut + ').');
   }
 
   // Upcoming / expiring vet visits
@@ -1885,19 +1616,6 @@ function getStockMap_(ss) {
   return map;
 }
 
-function getPiggyBankBalance_(ss) {
-  const donSheet = ss.getSheetByName(SHEET_TABS.DONATII);
-  if (!donSheet || donSheet.getLastRow() <= 1) return 0;
-  const data = donSheet.getDataRange().getValues();
-  let total = 0;
-  for (let r = 1; r < data.length; r++) {
-    if (String(data[r][7]).toUpperCase() === 'TRUE') {
-      total += toNumber_(data[r][4], 0);
-    }
-  }
-  return Math.round(total * 100) / 100;
-}
-
 function getLowStockWarning_(ss, cfg, lang) {
   const stock = getStockMap_(ss);
   const low = [];
@@ -1913,17 +1631,16 @@ function getLowStockWarning_(ss, cfg, lang) {
 
 function buildQuickStatusText_(ss, cfg, lang) {
   const stock = getStockMap_(ss);
-  const balance = getPiggyBankBalance_(ss);
   const lastFeed = getLastConfirmedFeeding_(ss);
   const pres = getPresenceState_();
   if (lang === 'en') {
     const presNote = pres.state === 'Plecat' ? ` | Status: Away (${pres.timeStr})` : '';
-    return `Piggy bank: ${balance} RON | Stock: ${stock.Plicuri || 0} pouches, ${stock.Bobite_Kg || 0} kg kibble` +
+    return `Stock: ${stock.Plicuri || 0} pouches, ${stock.Bobite_Kg || 0} kg kibble` +
       presNote +
       (lastFeed ? ` | Last fed: ${lastFeed.timeStr} (${lastFeed.user}).` : '.');
   }
   const presNote = pres.state === 'Plecat' ? ` | Prezență: Plecat (${pres.timeStr})` : '';
-  return `Pușculiță: ${balance} RON | Stoc: ${stock.Plicuri || 0} plicuri, ${stock.Bobite_Kg || 0} kg bobițe` +
+  return `Stoc: ${stock.Plicuri || 0} plicuri, ${stock.Bobite_Kg || 0} kg bobițe` +
     presNote +
     (lastFeed ? ` | Ultima masă: ${lastFeed.timeStr} (${lastFeed.user}).` : '.');
 }
@@ -1980,12 +1697,8 @@ function loadConfig_(ss) {
     }
   }
 
-  // Private Script Properties always override Config tab for sensitive values
+  // Optional Script Properties overrides
   const propOverrides = {
-    ID_AUTORIZAT_PUSCULITA: 'id_autorizat_pusculita',
-    REVOLUT_LINK: 'revolut_link',
-    TITULAR_REVOLUT: 'titular_revolut',
-    NOTA_DONATIE: 'nota_donatie',
     LINK_SHEET_PUBLIC: 'link_sheet_public',
     LINK_GHID_VECINI: 'link_ghid_vecini'
   };
@@ -2032,59 +1745,89 @@ function maskUserId_(rawId) {
 }
 
 /**
- * One-time privacy migration: moves sensitive Config values (ID_Autorizat_Pusculita,
- * Revolut_Link, Titular_Revolut) into private Script Properties, redacts them in the
- * Config tab, and masks any existing raw phone numbers in User_ID columns.
+ * One-time cleanup helper: removes deprecated money-accounting Script Properties,
+ * financial Config rows, and the Donatii_Bani tab when transitioning to private
+ * Revolut Group Pocket management.
  */
-function migrateSensitiveConfigToProperties() {
+function cleanupRemovedMoneySetup() {
   const ss = getSpreadsheet_();
   const lock = LockService.getScriptLock();
   lock.waitLock(5000);
   try {
-    const keyMap = {
-      id_autorizat_pusculita: { prop: 'ID_AUTORIZAT_PUSCULITA', placeholder: DEFAULT_CONFIG.id_autorizat_pusculita },
-      revolut_link: { prop: 'REVOLUT_LINK', placeholder: DEFAULT_CONFIG.revolut_link },
-      titular_revolut: { prop: 'TITULAR_REVOLUT', placeholder: DEFAULT_CONFIG.titular_revolut }
+    const props = PropertiesService.getScriptProperties();
+    const propsToDelete = [
+      'REVOLUT_LINK',
+      'TITULAR_REVOLUT',
+      'ID_AUTORIZAT_PUSCULITA',
+      'NOTA_DONATIE',
+      'REVOLUT_STRICT_POCKET',
+      'REVOLUT_POCKET_NAME'
+    ];
+    const deletedProperties = [];
+    for (let i = 0; i < propsToDelete.length; i++) {
+      const k = propsToDelete[i];
+      if (props.getProperty(k) !== null) {
+        props.deleteProperty(k);
+        deletedProperties.push(k);
+      }
+    }
+
+    const removedConfigRows = [];
+    const obsoletedKeys = {
+      revolut_link: true,
+      titular_revolut: true,
+      id_autorizat_pusculita: true,
+      nota_donatie: true,
+      pastreaza_istoric_financiar: true
     };
-    const migratedKeys = [];
     const cfgSheet = ss.getSheetByName(SHEET_TABS.CONFIG);
     if (cfgSheet && cfgSheet.getLastRow() > 1) {
       const data = cfgSheet.getDataRange().getValues();
-      for (let r = 1; r < data.length; r++) {
+      for (let r = data.length - 1; r >= 1; r--) {
         const keyLower = String(data[r][0] || '').trim().toLowerCase();
-        const spec = keyMap[keyLower];
-        if (!spec) continue;
-        const valStr = String(data[r][1] || '').trim();
-        if (valStr && valStr !== spec.placeholder && valStr.indexOf('[Privat') !== 0) {
-          setProp_(spec.prop, valStr);
-          migratedKeys.push(spec.prop);
-        }
-        if (valStr.indexOf('[Privat') !== 0) {
-          cfgSheet.getRange(r + 1, 2).setValue('[Privat — Script Properties]');
+        if (obsoletedKeys[keyLower]) {
+          removedConfigRows.push(String(data[r][0]));
+          cfgSheet.deleteRow(r + 1);
         }
       }
     }
 
-    const maskedCounts = {};
-    const targetTabs = [SHEET_TABS.HRANIRE, SHEET_TABS.DONATII, SHEET_TABS.LIMITE_ZI];
-    for (let t = 0; t < targetTabs.length; t++) {
-      const tabName = targetTabs[t];
-      const sh = ss.getSheetByName(tabName);
-      if (!sh || sh.getLastRow() <= 1) continue;
+    let deletedDonatiiTab = false;
+    const donSheet = ss.getSheetByName('Donatii_Bani');
+    if (donSheet) {
+      ss.deleteSheet(donSheet);
+      deletedDonatiiTab = true;
+    }
+
+    let maskedLegacyIds = 0;
+    const targets = [
+      { tab: SHEET_TABS.HRANIRE, colIdx: 1 },
+      { tab: SHEET_TABS.LIMITE_ZI, colIdx: 1 }
+    ];
+    for (let t = 0; t < targets.length; t++) {
+      const sh = ss.getSheetByName(targets[t].tab);
+      if (!sh || sh.getLastRow() < 2) continue;
       const rows = sh.getDataRange().getValues();
-      let changed = 0;
+      let dirty = false;
       for (let r = 1; r < rows.length; r++) {
-        const uid = String(rows[r][1] || '').trim();
-        if (uid && uid.indexOf('usr_') !== 0) {
-          sh.getRange(r + 1, 2).setValue(maskUserId_(uid));
-          changed++;
+        const rawUid = String(rows[r][targets[t].colIdx] || '').trim();
+        if (rawUid && rawUid.indexOf('usr_') !== 0) {
+          rows[r][targets[t].colIdx] = maskUserId_(rawUid);
+          maskedLegacyIds++;
+          dirty = true;
         }
       }
-      maskedCounts[tabName] = changed;
+      if (dirty) sh.getRange(1, 1, rows.length, rows[0].length).setValues(rows);
     }
 
-    const summary = { ok: true, migratedProperties: migratedKeys, maskedRows: maskedCounts };
-    Logger.log('Privacy migration completed: ' + JSON.stringify(summary));
+    const summary = {
+      ok: true,
+      deletedProperties: deletedProperties,
+      removedConfigRows: removedConfigRows,
+      deletedDonatiiTab: deletedDonatiiTab,
+      maskedLegacyIds: maskedLegacyIds
+    };
+    Logger.log('Money accounting cleanup completed: ' + JSON.stringify(summary));
     return summary;
   } finally {
     lock.releaseLock();
@@ -2144,10 +1887,12 @@ function normalizeId_(rawId) {
   return s.replace(/[^a-z0-9_]/g, '');
 }
 
-function isAuthorizedTreasurer_(senderId, authorizedConfigVal) {
+function isAuthorizedAdmin_(senderId) {
+  const adminList = getProp_('ADMIN_PHONES', '');
+  if (!adminList) return false;
   const normSender = normalizeId_(senderId);
   if (!normSender) return false;
-  const list = String(authorizedConfigVal || '').split(',');
+  const list = String(adminList).split(',');
   for (let i = 0; i < list.length; i++) {
     const normAuth = normalizeId_(list[i]);
     if (normAuth && normAuth === normSender) {
@@ -2232,18 +1977,18 @@ function buildHelpReply_(cfg, lang) {
   if (lang === 'en') {
     return [
       '🐾 Hi! I am Mișu, the community cat bot. Mention "Mișu" in the group or reply to me:',
-      '• Feeding: "Mișu, I gave him a pouch from home" (or "from my own money") | Check: "Did Mișu eat?"',
-      '• Stock & Budget: "Mișu, what is the stock?" | "How much is in the piggy bank?"',
-      '• Donations: "Mișu, how do I donate?" — Revolut: ' + cfg.revolut_link + ' (' + cfg.titular_revolut + ')',
+      '• Feeding: "Mișu, I gave him pateu" (or "a pouch from stock") | Check: "Did Mișu eat?"',
+      '• Stock: "Mișu, what is the stock?" | "Update stock: 6 pouches" (or send a photo)',
+      '• Revolut Group Pocket: "Mișu, I want access to the Group Pocket" (include your @revtag)',
       '• Vet & Treatments: "Mișu, vet visit tomorrow" | "I gave his drops today"',
       '📊 Live transparent sheet: ' + cfg.link_sheet_public
     ].join('\n');
   }
   return [
     '🐾 Miau! Sunt Mișu, asistentul pisoiului din bloc. Menționează-mă cu „Mișu” sau dă Reply la mesajul meu:',
-    '• Hrănire: „Mișu, i-am dat un plic din casă” (sau „din banii mei”) | Întrebare: „A mâncat azi?”',
-    '• Stoc & Pușculiță: „Mișu, ce stoc avem?” | „Câți bani mai sunt?”',
-    '• Donații: „Mișu, cum pot să donez?” — Revolut: ' + cfg.revolut_link + ' (' + cfg.titular_revolut + ')',
+    '• Hrănire: „Mișu, i-am dat pateu” (sau „un plic din stoc”) | Întrebare: „A mâncat azi?”',
+    '• Stocuri: „Mișu, ce stoc avem?” | „Actualizează stocul: 6 plicuri” (merge și din poză)',
+    '• Revolut Group Pocket: „Mișu, vreau acces în Group Pocket” (lasă și tag-ul @revtag)',
     '• Veterinar & Tratament: „Mișu, am programat vet mâine” | „I-am pus picăturile azi”',
     '📊 Tabel transparent live: ' + cfg.link_sheet_public
   ].join('\n');
@@ -2531,172 +2276,6 @@ function maybeSendReply_(incoming, text) {
   return sendExternalMessage_(incoming.chatId, text);
 }
 
-function isRevolutSyncPayload_(raw) {
-  if (!raw || typeof raw !== 'object') return false;
-  const src = String(raw.source || raw.type || '').toLowerCase();
-  return (
-    src === 'revolut_notification' ||
-    src === 'revolut_sync' ||
-    src === 'revolut_pocket' ||
-    raw.revolutNotification !== undefined
-  );
-}
-
-function parseRevolutAmount_(val) {
-  if (typeof val === 'number') return isNaN(val) ? 0 : val;
-  let s = String(val || '').trim().replace(/\s+/g, '');
-  if (!s) return 0;
-  const lastComma = s.lastIndexOf(',');
-  const lastDot = s.lastIndexOf('.');
-  if (lastComma !== -1 && lastDot !== -1) {
-    if (lastComma > lastDot) {
-      s = s.replace(/\./g, '').replace(',', '.');
-    } else {
-      s = s.replace(/,/g, '');
-    }
-  } else if (lastComma !== -1) {
-    const decimals = s.length - lastComma - 1;
-    s = decimals === 3 ? s.replace(/,/g, '') : s.replace(',', '.');
-  }
-  const n = Number(s.replace(/[^0-9.-]/g, ''));
-  return isNaN(n) ? 0 : n;
-}
-
-function extractRevolutAmountFromText_(text) {
-  const s = String(text || '');
-  const m1 = s.match(/([0-9][0-9.,]*)\s*(?:RON|lei)\b/i);
-  if (m1) return Math.abs(parseRevolutAmount_(m1[1]));
-  const m2 = s.match(/\b(?:RON|lei)\s*([0-9][0-9.,]*)/i);
-  if (m2) return Math.abs(parseRevolutAmount_(m2[1]));
-  return 0;
-}
-
-function handleRevolutNotificationSync_(raw, hasWebhookSecret) {
-  if (!hasWebhookSecret) {
-    return { ok: false, ignored: true, reason: 'revolut_sync_requires_webhook_secret', tokensUsed: 0 };
-  }
-
-  const ss = getSpreadsheet_();
-  const cfg = loadConfig_(ss);
-  const providedSender = String(raw.senderId || raw.phone || '').trim();
-  if (providedSender && !isAuthorizedTreasurer_(providedSender, cfg.id_autorizat_pusculita)) {
-    return { ok: false, ignored: true, reason: 'unauthorized_treasurer', tokensUsed: 0 };
-  }
-
-  const rawText = String(raw.revolutNotification || raw.notificationText || raw.text || raw.message || '').trim();
-  const title = String(raw.title || raw.pocketName || '').trim();
-  const counterparty = String(raw.counterparty || raw.merchant || '').trim();
-  const combined = stripDiacritics_((title + ' ' + rawText + ' ' + counterparty).toLowerCase());
-
-  const strictPocketMode = toBool_(getProp_('REVOLUT_STRICT_POCKET', 'false'), false) || toBool_(raw.strictPocket, false);
-  const pocketNameRaw = getProp_('REVOLUT_POCKET_NAME', 'Mișu');
-  const normPocket = stripDiacritics_(String(pocketNameRaw || 'Mișu').toLowerCase()).trim();
-  const matchesPocket = normPocket
-    ? (combined.indexOf(normPocket) !== -1 || (normPocket === 'misu' && /\bmishu\b/.test(combined)))
-    : false;
-  const matchesGenericCatMerchant = /(\bpocket\b|\bpusculit|\bpet|\banimax\b|\bzooplus\b|\bmaxipet\b|\bvet|\bclinic|\bcabinet\b|\bhrana\b|\bplic|\bbobit|\bpisic|\bmotan)/.test(combined);
-  const forceBypass = Boolean(raw.force || raw.dedicatedCard);
-
-  if (!forceBypass) {
-    if (strictPocketMode) {
-      if (!matchesPocket) {
-        return { ok: true, ignored: true, reason: 'revolut_not_pocket_match', tokensUsed: 0 };
-      }
-    } else if (!matchesPocket && !matchesGenericCatMerchant) {
-      return { ok: true, ignored: true, reason: 'revolut_not_cat_related', tokensUsed: 0 };
-    }
-  }
-
-  const amount =
-    raw.amount !== undefined && raw.amount !== ''
-      ? Math.abs(parseRevolutAmount_(raw.amount))
-      : extractRevolutAmountFromText_(rawText || title);
-  if (!amount || amount <= 0) {
-    return { ok: false, ignored: true, reason: 'revolut_missing_amount', tokensUsed: 0 };
-  }
-
-  let direction = '';
-  const dirRaw = String(raw.direction || '').toLowerCase().trim();
-  if (dirRaw === 'in' || dirRaw === 'credit' || dirRaw === 'deposit' || dirRaw === 'donation' || dirRaw === 'income') {
-    direction = 'in';
-  } else if (dirRaw === 'out' || dirRaw === 'debit' || dirRaw === 'expense' || dirRaw === 'spent' || dirRaw === 'withdrawal') {
-    direction = 'out';
-  } else if (/(\bai platit\b|\bai cheltuit\b|\bai retras\b|\bai scos\b|\bpaid\b|\bspent\b|\bwithdrew\b|\bwithdrawn\b|\bpurchase\b|\bdebited\b|\bplata\b)/.test(combined) || /^\s*-/.test(rawText)) {
-    direction = 'out';
-  } else if (/(\bti-a trimis\b|\bai primit\b|\badded\b|\badaugat\b|\breceived\b|\bcredited\b|\bdeposited\b|\bcontributed\b|\bprimit\b)/.test(combined) || /^\s*\+/.test(rawText)) {
-    direction = 'in';
-  } else {
-    return { ok: false, ignored: true, reason: 'revolut_unknown_direction', tokensUsed: 0 };
-  }
-
-  const dedupRaw = direction + '|' + amount.toFixed(2) + '|' + combined.slice(0, 100);
-  const dedupKey = 'rev_sync_' + maskUserId_(dedupRaw);
-  const cache = CacheService.getScriptCache();
-  if (cache.get(dedupKey)) {
-    return { ok: true, ignored: true, reason: 'duplicate_revolut_notification', tokensUsed: 0 };
-  }
-  cache.put(dedupKey, '1', 120);
-
-  const treasurerRawId = providedSender || String(cfg.id_autorizat_pusculita || '').split(',')[0].trim();
-  const isVet = /(\bvet|\bclinic|\bcabinet\b)/.test(combined);
-  const signedAmount = direction === 'in' ? Math.round(amount * 100) / 100 : -Math.round(amount * 100) / 100;
-  const summaryText = (rawText || title || counterparty || 'Revolut sync').slice(0, 110);
-
-  const lock = LockService.getScriptLock();
-  lock.waitLock(15000);
-  let balance = 0;
-  try {
-    if (direction === 'in') {
-      logDonationEntry_(ss, {
-        senderId: treasurerRawId,
-        senderName: counterparty || 'Revolut Group Pocket',
-        tipMiscare: 'Donatie',
-        sumaRon: signedAmount,
-        sursaPlata: 'Revolut',
-        autorizat: true,
-        confirmat: true,
-        descriere: '[Revolut Auto] ' + summaryText
-      });
-    } else {
-      logDonationEntry_(ss, {
-        senderId: treasurerRawId,
-        senderName: cfg.titular_revolut || 'Trezorier',
-        tipMiscare: isVet ? 'Cheltuiala_Vet' : 'Cheltuiala_Hrana',
-        sumaRon: signedAmount,
-        sursaPlata: 'Buget_Bloc',
-        autorizat: true,
-        confirmat: true,
-        descriere: '[Revolut Auto] ' + summaryText
-      });
-    }
-    balance = getPiggyBankBalance_(ss);
-  } finally {
-    lock.releaseLock();
-  }
-
-  const replyText =
-    direction === 'in'
-      ? `✅ [Revolut Auto] +${amount} RON înregistrat în pușculiță. Sold curent: ${balance} RON.`
-      : `✅ [Revolut Auto] -${amount} RON (${isVet ? 'Vet' : 'Hrană'}) scăzut din pușculița lui Mișu. Sold curent: ${balance} RON.`;
-
-  if (raw.notifyGroup === true) {
-    const groupId = getProp_('GROUP_CHAT_ID', '');
-    if (groupId) {
-      sendExternalMessage_(groupId, replyText);
-    }
-  }
-
-  return {
-    ok: true,
-    intent: 'REVOLUT_SYNC',
-    direction: direction,
-    suma_ron: signedAmount,
-    sold_ron: balance,
-    tokensUsed: 0,
-    reply: replyText
-  };
-}
-
 /**
  * Run once in the Apps Script editor to grant & verify MailApp quota for
  * instant Revolut Group Pocket invite alert emails.
@@ -2706,18 +2285,6 @@ function authorizeNotifications() {
   const target = getAdminNotificationEmail_();
   Logger.log('Notifications ready. Remaining MailApp quota: ' + quota + ' | Target configured: ' + Boolean(target));
   return { ok: true, remainingDailyQuota: quota, targetConfigured: Boolean(target) };
-}
-
-/**
- * Configures Revolut notification auto-sync to strictly match only the
- * dedicated pocket ("Mișu" by default) unless force/dedicatedCard is sent.
- */
-function enableStrictRevolutPocket(pocketName) {
-  const name = String(pocketName || 'Mișu').trim() || 'Mișu';
-  setProp_('REVOLUT_STRICT_POCKET', 'true');
-  setProp_('REVOLUT_POCKET_NAME', name);
-  Logger.log('Strict Revolut pocket sync enabled for: ' + name);
-  return { ok: true, strictPocket: true, pocketName: name };
 }
 
 function getAdminNotificationEmail_() {
@@ -2791,9 +2358,9 @@ function handlePocketInviteRequest_(ss, cfg, incoming, lang) {
   }
 
   if (lang === 'en') {
-    return `I notified ${cfg.titular_revolut} about your Revolut Group Pocket invite request! DM your @revtag or phone number and enable Profile → Privacy → Make me discoverable in Revolut so they can invite you. You can also donate directly via ${cfg.revolut_link}.`;
+    return 'Mișu\'s piggy bank is private in a Revolut Group Pocket, and I notified the admin about your access request! Share your Revolut tag (@revtag) and phone number (here or via DM) and enable Profile → Privacy → Make me discoverable in Revolut so they can invite you.';
   }
-  return `Am anunțat administratorul (${cfg.titular_revolut}) că vrei invitație în Group Pocket-ul lui Mișu! Trimite-i în privat @revtag-ul sau numărul tău și activează în Revolut Profile → Privacy → Make me discoverable ca să te poată adăuga. Până atunci poți dona și direct pe ${cfg.revolut_link}.`;
+  return 'Pușculița lui Mișu este privată, în Revolut Group Pocket, și am anunțat administratorul că vrei acces! Scrie aici sau trimite-i în privat tag-ul tău Revolut (@revtag) + numărul de telefon și activează în Revolut Profile → Privacy → Make me discoverable ca să îți poată trimite invitația.';
 }
 
 function sendExternalMessage_(chatId, text) {
@@ -2826,9 +2393,6 @@ function hasExplicitSharedStockMention_(text) {
 
 function normalizePaymentSource_(val) {
   const s = stripDiacritics_(String(val || '').toLowerCase());
-  if (s.indexOf('buget') !== -1 || s.indexOf('pusculit') !== -1 || s.indexOf('piggy') !== -1 || s.indexOf('pocket') !== -1 || s.indexOf('fond') !== -1 || s.indexOf('comun') !== -1 || s.indexOf('misu') !== -1 || s.indexOf('bloc') !== -1 || s.indexOf('shared') !== -1) {
-    return 'Buget_Bloc';
-  }
   if (s.indexOf('propri') !== -1 || s.indexOf('personal') !== -1 || s.indexOf('buzunar') !== -1 || s.indexOf('de la mine') !== -1 || s.indexOf('de acasa') !== -1 || s.indexOf('acasa') !== -1 || s.indexOf('meu') !== -1 || s.indexOf('own') !== -1 || s.indexOf('home') !== -1) {
     return 'Bani_Proprii';
   }

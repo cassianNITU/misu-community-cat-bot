@@ -43,19 +43,13 @@ Mișu înregistrează o masă **doar când confirmi clar că i-ai dat deja** (nu
 
 ---
 
-### 💰 Pușculiță, Donații & Cumpărături
-- **Vrei să donezi sau să vezi link-ul Revolut:**
-  - *„Mișu, cum pot să donez?”* / *„Mișu, unde trimit bani?”*
-  > Botul afișează automat link-ul **Revolut** și numele titularului.
-- **Revolut Group Pocket (invitație la cerere pe grup):**
-  - Avem și un **Group Pocket** dedicat lui Mișu în Revolut pentru transparență direct în aplicație; dacă vrei să intri, scrie pe grup *„Mișu, vreau invitație în Group Pocket”*.
-  - Botul îl anunță automat pe administrator prin email și îți trimite pașii rapizi (să îi lași `@revtag`-ul/numărul în privat și să activezi în Revolut *Profile → Privacy → Make me discoverable* ca să te poată adăuga în lista de prieteni/membri).
-- **Verifici câți bani mai sunt:**
-  - *„Mișu, câți bani mai sunt în pușculiță?”* / *„Ce stoc avem?”*
-- **Ai donat sau ai cumpărat ceva:**
-  - *„Mișu, am trimis 50 lei pe Revolut.”* *(donațiile raportate stau în așteptare până le confirmă trezorierul, pentru acuratețe)*
-  - *„Mișu, am cumpărat 2 kg de bobițe din banii mei.”*
-  - *(Doar trezorierul autorizat poate scădea cheltuieli din pușculița / piggy bank-ul / Group Pocket-ul lui Mișu — ex. „Mișu, am luat bobițe cu 45 lei din piggy bank / pușculița lui Mișu”.)*
+### 💰 Pușculiță privată (Revolut Group Pocket — acces pe bază de invitație)
+- Evidența banilor se ține exclusiv în **Group Pocket-ul Revolut** al lui Mișu (doar membrii invitați au acces și văd soldul direct în aplicația Revolut; nu se țin sume în Google Sheet).
+- **Vrei acces în Group Pocket?**
+  - Scrie pe grup: *„Mișu, vreau acces în Group Pocket — tag-ul meu e @revtag”*.
+  - Botul îl anunță automat pe administrator prin email și îți confirmă pașii (să ai **tag-ul Revolut `@revtag`** și numărul de telefon transmise, plus *Profile → Privacy → Make me discoverable* activat în Revolut).
+- **Verifici stocul de hrană:**
+  - *„Mișu, ce stoc avem?”* / *„Care e situația?”*
 
 ---
 
@@ -92,10 +86,9 @@ Pe lângă răspunsurile la mesaje, Mișu poate trimite automat alerte pe grup c
 **Ce monitorizează și când anunță:**
 1. **Pauză lungă fără masă (`≥ 14 ore`):** Dacă au trecut 14 ore de la ultima hrănire confirmată, întreabă **o singură dată** dacă l-a văzut cineva pe la scară sau dacă e plecat la plimbare *(se pune automat pe pauză dacă îi spuneți că e **Plecat** și nu repetă mesajul)*.
 2. **Stoc mic de hrană:** Anunță când rezervele din casă ajung la **≤ 5 plicuri** sau **≤ 1 kg bobițe** *(și adaugă o notă scurtă și după ultima masă din casă)*.
-3. **Pușculiță la `0 RON`:** Reamintește discret cu link-ul Revolut dacă bugetul comun s-a epuizat.
-4. **Programări la veterinar:** Amintește cu **2 zile înainte** (și până la 2 zile după data programată) cât timp vizita apare `Programata`.
-5. **Tratamente programate și active:** dacă urmează să înceapă un tratament (cu `1–2` zile înainte) sau există doze scadente azi (`Zilnic`, `la 12h` etc.) până la `Data_Sfarsit`, trimite reminder automat *(pauzat cât timp e **Plecat**, și se oprește imediat când spuneți că s-a finalizat)*.
-6. **Atenționări de sezon (`Iarna` / `Canicula` / `Primavara_Purici`):** Când este activ un sezon special, reamintește să verificăm apa și adăpostul.
+3. **Programări la veterinar:** Amintește cu **2 zile înainte** (și până la 2 zile după data programată) cât timp vizita apare `Programata`.
+4. **Tratamente programate și active:** dacă urmează să înceapă un tratament (cu `1–2` zile înainte) sau există doze scadente azi (`Zilnic`, `la 12h` etc.) până la `Data_Sfarsit`, trimite reminder automat *(pauzat cât timp e **Plecat**, și se oprește imediat când spuneți că s-a finalizat)*.
+5. **Atenționări de sezon (`Iarna` / `Canicula` / `Primavara_Purici`):** Când este activ un sezon special, reamintește să verificăm apa și adăpostul.
 
 ---
 
@@ -103,9 +96,8 @@ Pe lângă răspunsurile la mesaje, Mișu poate trimite automat alerte pe grup c
 Toți vecinii au link de **Viewer (Doar citire)** — nimeni nu poate modifica manual datele din tabel, în afară de administrator/bot:
 1. **`Jurnal_Hranire`** — cine, când și ce i-a dat lui Mișu.
 2. **`Stoc_Hrana`** — câte plicuri și kg de bobițe mai avem.
-3. **`Donatii_Bani`** — fiecare donație și cheltuială (istoricul financiar se păstrează permanent).
-4. **`Vizite_Vet`** — programări și vizite la cabinet (istoricul medical se păstrează permanent).
-5. **`Tratamente_Vet`** — tratamente active și ultima administrare.
+3. **`Vizite_Vet`** — programări și vizite la cabinet (istoricul medical se păstrează permanent).
+4. **`Tratamente_Vet`** — tratamente active și ultima administrare.
 
 ---
 

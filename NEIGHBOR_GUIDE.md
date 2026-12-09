@@ -34,11 +34,10 @@ Mișu only logs a meal when you **confirm it already happened** (not on question
 - **Questions:** *"Mișu, a mâncat azi?"* / *"Did Mișu eat today?"* (only checks the log).
 - **15-minute anti-duplicate:** if someone already fed him within the last 15 minutes, Mișu tells you who fed him so he doesn't get double-fed by mistake.
 
-### 💰 Donations & Piggy Bank
-- **Ask how to donate:** *"Mișu, cum pot să donez?"* (always displays the Revolut link & holder).
-- **Revolut Group Pocket (invite on request):** Mișu also has a shared Revolut **Group Pocket** — write *"Mișu, vreau invitație în Group Pocket"* (or ask in English) and Mișu automatically emails the treasurer and guides you (send your `@revtag` / phone in DM and enable *Profile → Privacy → Make me discoverable* in Revolut).
-- **Check balance & stock:** *"Mișu, câți bani mai sunt?"* / *"What's the stock?"*
-- **Only the authorized treasurer** can deduct expenses from Mișu's shared piggy bank / Group Pocket (`Buget_Bloc`) or confirm pending donations.
+### 💰 Private Revolut Group Pocket (Access on Request)
+- Money contributions live privately inside Mișu's **Revolut Group Pocket** (only invited members access it in Revolut; no financial ledger is tracked in Google Sheets).
+- **Request access:** write *"Mișu, vreau acces în Group Pocket — tag-ul meu e @revtag"* (or ask in English). Mișu notifies the admin by email and reminds you to share your **Revolut tag (`@revtag`)** + phone number and enable *Profile → Privacy → Make me discoverable*.
+- **Check stock:** *"Mișu, ce stoc avem?"* / *"What's the stock?"*
 
 ### 🚶 When Mișu Is Out Wandering (or Back)
 - **Away:** *"Mișu e plecat la plimbare"* / *"Nu e pe la scară azi"* → pauses feeding alerts so the group isn't spammed.
@@ -63,12 +62,11 @@ In addition to replying to messages, Mișu can post automatic group reminders wh
 **What triggers an alert:**
 1. **Long gap without a meal (`≥ 14 hours`):** If 14 hours pass without a confirmed feeding, Mișu asks **once** whether anyone has seen him or if he is out wandering *(automatically paused while marked **Plecat** / away, and never spams twice for the same meal)*.
 2. **Low food stock:** Alerts when shared stock drops to **≤ 5 pouches** or **≤ 1 kg kibble** *(also appends a brief note after a `Din_Casa` feeding)*.
-3. **Empty piggy bank (`≤ 0 RON`):** Reminds the group with the Revolut donation link and holder.
-4. **Upcoming vet visits:** Reminds starting **2 days before** (and up to 2 days past) while status is `Programata`.
-5. **Upcoming & active treatments:** alerts `1–2` days before a scheduled treatment starts and reminds when doses are due (`Zilnic`, `la 12h`, etc.) through `Data_Sfarsit` *(paused while marked **Plecat**, and stopped once marked `Finalizat`)*.
-6. **Seasonal care (`Iarna` / `Canicula` / `Primavara_Purici`):** When enabled, reminds neighbors to check fresh water and shelter.
+3. **Upcoming vet visits:** Reminds starting **2 days before** (and up to 2 days past) while status is `Programata`.
+4. **Upcoming & active treatments:** alerts `1–2` days before a scheduled treatment starts and reminds when doses are due (`Zilnic`, `la 12h`, etc.) through `Data_Sfarsit` *(paused while marked **Plecat**, and stopped once marked `Finalizat`)*.
+5. **Seasonal care (`Iarna` / `Canicula` / `Primavara_Purici`):** When enabled, reminds neighbors to check fresh water and shelter.
 
 ---
 
 ## 4. Public Transparency (Google Sheets)
-Every neighbor gets a **Viewer (read-only)** link to inspect `Jurnal_Hranire`, `Stoc_Hrana`, `Donatii_Bani` (permanent financial history), `Vizite_Vet` (permanent medical history), and `Tratamente_Vet`.
+Every neighbor gets a **Viewer (read-only)** link to inspect `Jurnal_Hranire`, `Stoc_Hrana`, `Vizite_Vet` (permanent medical history), and `Tratamente_Vet`.

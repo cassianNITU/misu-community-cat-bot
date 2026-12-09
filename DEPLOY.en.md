@@ -18,17 +18,13 @@ Follow these steps to deploy **misu** in under 15 minutes with minimal or zero r
 ---
 
 ## 2. Configure Settings (`Config` Tab & Script Properties)
-1. In the `Config` tab, replace the template values from [`config.template.json`](config.template.json):
-   - `Revolut_Link`: your treasurer's real Revolut link (replace `https://revolut.me/exemplu`)
-   - `Titular_Revolut`: account holder name (replace `Ion Popescu (Ap. 12)`)
-   - `ID_Autorizat_Pusculita`: normalized phone/ID of the authorized treasurer, e.g. `407xxxxxxxx` (replace `40700000000`)
-   - `Link_Sheet_Public`: the Spreadsheet's **Viewer** share URL
-2. **Recommended Privacy (for public Viewer Sheets):** So personal phone numbers and Revolut details are not exposed in the public `Config` tab, run `migrateSensitiveConfigToProperties()` once in the Apps Script editor (or set `ID_AUTORIZAT_PUSCULITA`, `REVOLUT_LINK`, `TITULAR_REVOLUT` directly in **Project Settings (⚙️) → Script Properties**). This keeps `[Privat — Script Properties]` in `Config` and pseudonymizes `User_ID` columns (`usr_xxxxxxxx`).
-3. In Apps Script, go to **Project Settings (⚙️) → Script Properties** and add:
+1. In the `Config` tab, update after [`config.template.json`](config.template.json):
+   - `Link_Sheet_Public`: the Spreadsheet's **Viewer** share URL.
+2. In Apps Script, go to **Project Settings (⚙️) → Script Properties** and add:
    - `GEMINI_API_KEY`: Google AI Studio API key (optional if using Zero-AI mode only)
    - `GEMINI_MODEL`: `gemini-3.5-flash-lite` (optional, default)
    - `SHEET_ID`: Spreadsheet ID (optional when container-bound)
-   - `ADMIN_EMAIL`: treasurer/admin email for instant Revolut Group Pocket invite notifications (optional — defaults to the deploying owner's Google email; run `authorizeNotifications()` once in the Apps Script editor to grant `MailApp` permission)
+   - `ADMIN_EMAIL`: admin email for instant Revolut Group Pocket access notifications (optional — defaults to the Spreadsheet owner's email; run `authorizeNotifications()` once in the Apps Script editor to grant `MailApp` permission)
    - Optional external webhook/group push settings: `WHATSAPP_API_URL`, `WHATSAPP_TOKEN`, `GROUP_CHAT_ID`, `BOT_PHONE_NUMBER`, `WEBHOOK_VERIFY_TOKEN`, `WEBHOOK_SECRET` (recommended to prevent spoofed `POST` requests — pass `?secret=...` in the Web App URL or `secret` in JSON)
 
 ---
@@ -64,7 +60,7 @@ Follow these steps to deploy **misu** in under 15 minutes with minimal or zero r
 ## 5. Optional Scheduled Triggers (Cleanup & Proactive Alerts)
 1. **Safe Cleanup (`curataDateNerelevante`):**
    - Schedule `curataDateNerelevante` weekly via a time-driven trigger (or add [`extras/cleanup_stale_data.gs`](extras/cleanup_stale_data.gs) and run `installCleanupTrigger()`).
-   - Built-in safety guards always preserve `Donatii_Bani` and `Vizite_Vet`.
+   - Built-in safety guards always preserve `Vizite_Vet` and `Tratamente_Vet`.
 2. **Proactive Group Alerts (`verificaSiAnuntaPeGrup`):**
    - **Recommended (Pull over HTTPS from bridge — 0 open ports on VM):** [`bridge/index.js`](bridge/index.js) automatically polls Apps Script every `60` minutes (`PROACTIVE_POLL_MS=3600000`) with `{ "source": "proactive_poll" }` and posts due alerts to `ALLOWED_GROUP_JIDS`. Requires no extra Apps Script trigger or firewall changes.
    - **Push Alternative:** hourly trigger on `verificaSiAnuntaPeGrup` + reachable `WHATSAPP_API_URL`.
@@ -75,19 +71,3 @@ Follow these steps to deploy **misu** in under 15 minutes with minimal or zero r
 ## 6. Optional: `clasp` CLI Deploy & Local Tests
 - Copy [`.clasp.json.example`](.clasp.json.example) to `.clasp.json`, set your `scriptId`, and run `clasp push` ([`.claspignore`](.claspignore) excludes non-GAS docs/tests).
 - Run the local stress test suite (Node.js 18+): `node tests/stress_test.js`.
-
----
-
-## 7. Optional: Revolut Push-Notification Auto-Sync (0 tokens)
-The Web App accepts Revolut push notifications forwarded directly from the treasurer's phone, strictly guarded by `WEBHOOK_SECRET`:
-- **Safety Filter:** by default logs notifications matching `Mișu`, `Pocket`, pet shops (`Animax`, `Zooplus`, `PetMart`, `MaxiPet`), or vet care (`vet`, `clinic`, `cabinet`). To **strictly track only your Pocket** (avoiding personal pet purchases), set **Script Properties** `REVOLUT_STRICT_POCKET=true` and `REVOLUT_POCKET_NAME=Mișu` (or run `enableStrictRevolutPocket()` once). In strict mode, only notifications mentioning the pocket name or requests with `"dedicatedCard": true` / `"force": true` (e.g., iPhone Shortcuts on a dedicated virtual card) are logged.
-- **Endpoint:** `POST <WEB_APP_URL>?secret=<WEBHOOK_SECRET>`
-- **JSON Body:**
-  ```json
-  {
-    "source": "revolut_notification",
-    "revolutNotification": "<Revolut notification text>"
-  }
-  ```
-- **Android (MacroDroid):** Trigger **Notification Received** (`Revolut`) → Action **HTTP Request (`POST`)** with the URL above and JSON body (`Content-Type: application/json`).
-- **iPhone (Apple Shortcuts):** *Automation → Transaction* → Action **Get Contents of URL** (`Method: POST`, `Request Body: JSON` with `source` and `revolutNotification`, optionally adding `"force": true` when filtered in the shortcut).

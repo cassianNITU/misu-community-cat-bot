@@ -19,16 +19,16 @@
   - Limită zilnică configurabilă pe utilizator (`limita_mesaje_zi_user`, stocată în `Limite_Zi`).
   - **Mod opțional Zero-AI**: vecinii pot raporta hrăniri, donații sau vizite vet printr-un simplu Google Form (`onFormSubmit`), fără nicio cheie Gemini.
 - **Anti-duplicat la hrănire**: înregistrează `HRANIRE` doar la acțiune confirmată (nu la întrebări/presupuneri) și blochează dublările în fereastra `fereastra_anti_duplicat_min` (implicit 15 minute).
-- **Pușculiță transparentă (3 situații)**:
-  - `Din_Casa`: scade din stocul comun (`Stoc_Hrana`).
-  - `Bani_Proprii`: vecinul cumpără/hrănește din buzunarul propriu (nu scade pușculița).
-  - `Buget_Bloc`: scăderea din pușculiță (`suma_ron` negativă în `Donatii_Bani`) este permisă **strict** dacă `este_autorizat_pusculita == true` (telefon/ID normalizat față de `id_autorizat_pusculita`) și plata este clar din `Buget_Bloc`.
-- **Donații clare**: afișează întotdeauna `revolut_link`, `titular_revolut` și `nota_donatie`.
-- **Securitate & Memorie scurtă**: suport `WEBHOOK_SECRET` (anti-spoofing pe `doPost`), confirmare donații (`CONFIRMARE_DONATIE`) de către trezorier și `CacheService` pentru memorie conversațională (2–3 replici) + cache rapid pe `Limite_Zi`.
-- **Suport poze fără text (`Gemini Vision` + cooldown)**: la pozele fără descriere de pe grup folosește `jpegThumbnail` (258 tokeni), comentează scurt doar dacă apare pisoiul/hrana (`IGNORE` pentru poze irelevante), trece automat starea pe `Prezent` și aplică protecție la calupuri (`cooldown_poze_min`, `max_poze_grup_zi`).
-- **Mod opțional Zero-AI + sincronizare grup**: `onFormSubmit` salvează fără API key și anunță scurt grupul când `GROUP_CHAT_ID` este setat.
-- **Veterinar, Prezență (`Prezent`/`Plecat`) & Watchdog**: înregistrează `VIZITA_VET`, bifează `TRATAMENT_VET`, semnalează stoc mic (`prag_alerte_plicuri`, `prag_alerte_bobite_kg`), sezon special (`sezon_special`), nehrănire prelungită (`ore_alerta_nehranit`, o singură alertă per episod + pauză automată când vecinii anunță prin `STATUS_PREZENTA` că Mișu e plecat la plimbare) și alerte proactive pe grup cu ore de liniște (`ore_liniste_grup`).
-- **Protecție date**: funcția `curataDateNerelevante()` are gărzi minime de siguranță care păstrează permanent `Donatii_Bani` și `Vizite_Vet`.
+- **2 surse clare de hrană (fără contabilitate complexă):**
+  - `Bani_Proprii` (implicit): adus de acasă / din banii vecinului (nu scade stocul comun).
+  - `Din_Casa`: scade din stocul comun (`Stoc_Hrana`) doar când este menționat explicit (`din stoc`, `de pe scară`).
+  - `ACTUALIZARE_STOC` (inclusiv din poză!) + `CORECTARE_HRANIRE` direct din chat.
+- **Revolut Group Pocket (invitație la cerere):** banii se gestionează privat în Group Pocket-ul Revolut (`CERERE_POCKET` cere `@revtag` + telefon și trimite alertă instant pe email administratorului).
+- **Securitate & Memorie scurtă:** `WEBHOOK_SECRET` (anti-spoofing pe `doPost`), pseudonimizare `User_ID` (`usr_xxxxxxxx`) și `CacheService` pentru memorie conversațională (2–3 replici) + cache rapid pe `Limite_Zi`.
+- **Suport poze fără text (`Gemini Vision` + cooldown):** la pozele fără descriere de pe grup folosește `jpegThumbnail` (258 tokeni), comentează scurt doar dacă apare pisoiul/hrana (`IGNORE` pentru poze irelevante), trece automat starea pe `Prezent` și aplică protecție la calupuri (`cooldown_poze_min`, `max_poze_grup_zi`).
+- **Mod opțional Zero-AI + sincronizare grup:** `onFormSubmit` salvează fără API key și anunță scurt grupul când `GROUP_CHAT_ID` este setat.
+- **Veterinar, Prezență (`Prezent`/`Plecat`) & Watchdog:** înregistrează/actualizează/anulează `Vizite_Vet` pe același rând, programează/finalizează `Tratamente_Vet` cu pre-alerte, protecție anti-supradozaj, alerte stoc mic (`prag_alerte_plicuri`, `prag_alerte_bobite_kg`), sezon special (`sezon_special`), nehrănire prelungită (`ore_alerta_nehranit`, o singură alertă per episod + pauză automată când vecinii anunță `Plecat`) și scheduler HTTPS pull din bridge (`PROACTIVE_POLL_MS`).
+- **Protecție date:** funcția `curataDateNerelevante()` păstrează permanent istoricul medical (`Vizite_Vet` și `Tratamente_Vet`).
 
 ---
 

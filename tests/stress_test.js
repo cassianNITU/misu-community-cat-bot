@@ -107,6 +107,11 @@ function createGasEnv(options = {}) {
       this.sheets[name] = s;
       return s;
     }
+    deleteSheet(sheet) {
+      if (!sheet) return;
+      const name = typeof sheet.getName === 'function' ? sheet.getName() : String(sheet);
+      delete this.sheets[name];
+    }
     addViewers(arr) { this.viewers.push(...arr); }
   }
 
@@ -300,17 +305,18 @@ function runTest(name, fn) {
   }
 }
 
-runTest('1. setupSheets initializes 8 tabs idempotently', () => {
+runTest('1. setupSheets initializes 7 tabs idempotently (no Donatii_Bani)', () => {
   const env = createGasEnv();
   env.ctx.setupSheets();
   env.ctx.setupSheets();
-  const expectedTabs = ['Config', 'Jurnal_Hranire', 'Stoc_Hrana', 'Donatii_Bani', 'Vizite_Vet', 'Tratamente_Vet', 'Limite_Zi', 'Jurnal_Proactiv'];
+  const expectedTabs = ['Config', 'Jurnal_Hranire', 'Stoc_Hrana', 'Vizite_Vet', 'Tratamente_Vet', 'Limite_Zi', 'Jurnal_Proactiv'];
   for (const t of expectedTabs) {
     assert(env.ss.getSheetByName(t) !== null, 'Missing tab ' + t);
   }
+  assert(env.ss.getSheetByName('Donatii_Bani') === null, 'Donatii_Bani tab must not be created');
   assert(env.ss.getSheetByName('Stoc_Hrana').getLastRow() === 3, 'Stoc_Hrana should have header + 2 rows');
   assert(env.ss.getSheetByName('Jurnal_Hranire').getRange(1, 6, 1, 1).getValues()[0][0] === 'Sursa_Hrana', 'Jurnal_Hranire col 6 header must be Sursa_Hrana');
-  assert(env.ss.getSheetByName('Config').getLastRow() === 35, 'Config should have header + 34 keys, got ' + env.ss.getSheetByName('Config').getLastRow());
+  assert(env.ss.getSheetByName('Config').getLastRow() === 30, 'Config should have header + 29 keys, got ' + env.ss.getSheetByName('Config').getLastRow());
 });
 
 runTest('2. 0-token group noise flood (500 messages without mention -> 0 Gemini calls)', () => {
@@ -407,52 +413,24 @@ runTest('6. HRANIRE: confirmed vs question + 15-min anti-duplicate + 3 payment s
   env.post({ text: 'I-am dat 2 plicuri din banii mei', senderId: '0722222222', senderName: 'Vlad', isGroup: false });
   assert(env.ss.getSheetByName('Jurnal_Hranire').getLastRow() === 3, 'Feeding after 16 min allowed');
   assert(env.ctx.getStockMap_(env.ss).Plicuri === 9, 'Bani_Proprii must not decrement shared stock');
-  assert(env.ctx.getPiggyBankBalance_(env.ss) === 0, 'Bani_Proprii must not touch piggy bank');
 });
 
-runTest('7. Piggy bank security, Revolut display & CONFIRMARE_DONATIE flow', () => {
+runTest('7. Group Pocket access guidance & stock purchase without money ledger', () => {
   const env = createGasEnv();
   env.ctx.setupSheets();
 
-  env.setGeminiResponder(() => ({ intent: 'DONATIE', actiune_confirmata: false, reply: 'Poți dona aici!' }));
-  const donRes = env.post({ text: 'Cum donez?', senderId: '0755555555', senderName: 'Elena', isGroup: false });
-  assert(donRes.reply.includes('https://revolut.me/exemplu') && donRes.reply.includes('Ion Popescu (Ap. 12)') && donRes.reply.includes('Group Pocket'), 'Donation must include link, holder, & Group Pocket note: ' + donRes.reply);
+  // Asking about donations/Revolut/Pocket routes to Group Pocket access guidance with @revtag request & zero personal links
+  env.setGeminiResponder(() => ({ intent: 'CERERE_POCKET', actiune_confirmata: false, reply: 'Scrie @revtag-ul tău!' }));
+  const donRes = env.post({ text: 'Mișu, cum donez? Aveți Revolut?', senderId: '0755555555', senderName: 'Elena', isGroup: true });
+  assert(donRes.reply.includes('@revtag') && donRes.reply.includes('Make me discoverable'), 'Must ask for @revtag & discoverable: ' + donRes.reply);
+  assert(!donRes.reply.includes('revolut.me') && !donRes.reply.includes('Ion Popescu'), 'Must not leak personal Revolut links/holders: ' + donRes.reply);
 
-  env.setGeminiResponder(() => ({ intent: 'DONATIE', actiune_confirmata: true, suma_ron: 100, reply: '' }));
-  env.post({ text: 'Am primit 100 lei donație', senderId: '+40700000000', senderName: 'Ion Popescu', isGroup: false });
-  assert(env.ctx.getPiggyBankBalance_(env.ss) === 100, 'Balance should be 100 RON');
-
-  // Non-authorized user reports donation -> Confirmat=FALSE (pending)
-  env.setGeminiResponder(() => ({ intent: 'DONATIE', actiune_confirmata: true, suma_ron: 500, reply: '' }));
-  env.post({ text: 'Am trimis 500 lei', senderId: '0755555555', senderName: 'Elena', isGroup: false });
-  assert(env.ctx.getPiggyBankBalance_(env.ss) === 100, 'Unconfirmed donation must not alter confirmed balance');
-
-  // Non-authorized user tries CONFIRMARE_DONATIE -> REJECTED!
-  env.setGeminiResponder(() => ({ intent: 'CONFIRMARE_DONATIE', actiune_confirmata: true, nume_donator: 'Elena', suma_ron: 500, reply: '' }));
-  env.post({ text: 'Confirm donația Elenei', senderId: '0755555555', senderName: 'Elena', isGroup: false });
-  assert(env.ctx.getPiggyBankBalance_(env.ss) === 100, 'Unauthorized user cannot confirm pending donation');
-
-  // Authorized treasurer runs CONFIRMARE_DONATIE -> CONFIRMED!
-  const confRes = env.post({ text: 'Confirm donația Elenei de 500 lei', senderId: '40700000000', senderName: 'Ion Popescu', isGroup: false });
-  assert(env.ctx.getPiggyBankBalance_(env.ss) === 600, 'Authorized confirmation must update balance to 600 RON, got ' + env.ctx.getPiggyBankBalance_(env.ss));
-  assert(confRes.reply.includes('600'), 'Reply should show updated balance: ' + confRes.reply);
-
-  // Non-authorized user tries to deduct 80 RON from Buget_Bloc -> BLOCKED!
+  // Stock purchase updates Stoc_Hrana without tracking money
   env.setGeminiResponder(() => ({
-    intent: 'CUMPARATURA', actiune_confirmata: true, sursa_plata: 'Buget_Bloc', suma_ron: 80, tip_hrana: 'Bobite_Kg', cantitate: 2, reply: 'Ok'
+    intent: 'CUMPARATURA', actiune_confirmata: true, tip_hrana: 'Bobite_Kg', cantitate: 2, reply: 'Am adăugat în stoc!'
   }));
-  const unauthSpend = env.post({ text: 'Am luat bobițe de 80 lei din bugetul blocului', senderId: '0755555555', senderName: 'Elena', isGroup: false });
-  assert(unauthSpend.este_autorizat_pusculita === false, 'Must be unauthorized');
-  assert(env.ctx.getPiggyBankBalance_(env.ss) === 600, 'Unauthorized user MUST NOT deduct from piggy bank');
-
-  // Authorized treasurer deducts 45 RON from Buget_Bloc -> ALLOWED!
-  env.setGeminiResponder(() => ({
-    intent: 'CUMPARATURA', actiune_confirmata: true, sursa_plata: 'Buget_Bloc', suma_ron: 45, tip_hrana: 'Bobite_Kg', cantitate: 2, reply: 'Scăzut din buget.'
-  }));
-  const authSpend = env.post({ text: 'Am cumpărat 2kg bobițe de 45 lei din bugetul blocului', senderId: '0700000000', senderName: 'Ion Popescu', isGroup: false });
-  assert(authSpend.este_autorizat_pusculita === true, '0700000000 must normalize to 40700000000');
-  assert(env.ctx.getPiggyBankBalance_(env.ss) === 555, 'Balance should be 555 RON, got ' + env.ctx.getPiggyBankBalance_(env.ss));
-  assert(env.ctx.getStockMap_(env.ss).Bobite_Kg === 4, 'Bobite_Kg should increase 2 -> 4');
+  const buyRes = env.post({ text: 'Am cumpărat 2kg bobițe pentru stoc', senderId: '0755555555', senderName: 'Elena', isGroup: false });
+  assert(buyRes.ok === true && env.ctx.getStockMap_(env.ss).Bobite_Kg === 4, 'Bobite_Kg should increase 2 -> 4');
 });
 
 runTest('8. VIZITA_VET & TRATAMENT_VET lifecycle', () => {
@@ -460,7 +438,7 @@ runTest('8. VIZITA_VET & TRATAMENT_VET lifecycle', () => {
   env.ctx.setupSheets();
 
   env.setGeminiResponder(() => ({
-    intent: 'VIZITA_VET', actiune_confirmata: true, motiv_vet: 'Vaccin anual', data_vet: '2026-12-09', clinica_vet: 'VetPlus', status_vet: 'Programata', suma_ron: 120, sursa_plata: 'Buget_Bloc', reply: 'Programat!'
+    intent: 'VIZITA_VET', actiune_confirmata: true, motiv_vet: 'Vaccin anual', data_vet: '2026-12-09', clinica_vet: 'VetPlus', status_vet: 'Programata', cost_estimat_ron: 120, reply: 'Programat!'
   }));
   env.post({ text: 'Programare vet mâine la VetPlus', senderId: '0700000000', senderName: 'Ion', isGroup: false });
   assert(env.ss.getSheetByName('Vizite_Vet').getLastRow() === 2, 'Vet visit row created');
@@ -481,10 +459,10 @@ runTest('9. Zero-AI Google Form stress (50 submissions, 0 Gemini calls) + Group 
   env.ctx.onFormSubmit({
     namedValues: {
       'Nume / Apartament': ['Ion Ap 12'],
-      'Tip acțiune': ['Donatie Revolut'],
-      'Tip hrană / Detalii': ['Fond inițial'],
-      'Cantitate / Sumă RON': ['200'],
-      'Sursa plății': ['Buget_Bloc'],
+      'Tip acțiune': ['Cumparatura stoc'],
+      'Tip hrană / Detalii': ['Plicuri'],
+      'Cantitate': ['10'],
+      'Sursa hranei': ['Din_Casa'],
       'Telefon / ID': ['40700000000']
     }
   });
@@ -495,14 +473,14 @@ runTest('9. Zero-AI Google Form stress (50 submissions, 0 Gemini calls) + Group 
         'Nume / Apartament': ['Vecin ' + i],
         'Tip acțiune': [i % 2 === 0 ? 'Hranire confirmata' : 'Tratament vet'],
         'Tip hrană / Detalii': [i % 2 === 0 ? 'Plicuri' : 'Vitamine'],
-        'Cantitate / Sumă RON': ['1'],
-        'Sursa plății': ['Din_Casa'],
+        'Cantitate': ['1'],
+        'Sursa hranei': ['Din_Casa'],
         'Telefon / ID': ['0711111111']
       }
     });
   }
   assert(env.geminiCallCount() === 0, 'Zero-AI mode must make 0 Gemini calls');
-  assert(env.ctx.getPiggyBankBalance_(env.ss) === 200, 'Balance should be 200');
+  assert(env.ctx.getStockMap_(env.ss).Plicuri >= 10, 'Initial stock purchase of 10 pouches should persist across feedings');
   assert(env.ss.getSheetByName('Jurnal_Hranire').getLastRow() === 26, '25 form feedings + header');
   // 12:00 -> +49*20m (04:20 next day): 30 submissions in 12:00..21:59 push to group, 20 in quiet hours (22-08) are suppressed
   assert(env.waPushCount() === 30, 'Expected 30 active-hour group sync notices (20 suppressed in 22-08 quiet hours), got ' + env.waPushCount());
@@ -515,9 +493,6 @@ runTest('10. Proactive group alerts: quiet hours, min hours, daily cap, & feedin
   // Log one feeding at 12:00 and keep stock healthy
   env.ctx.handleConfirmedFeeding_(env.ss, env.ctx.loadConfig_(env.ss), {
     senderId: '0711111111', senderName: 'Ana', foodType: 'Plicuri', quantity: 1, paymentSource: 'Din_Casa', channel: 'Chat'
-  });
-  env.ctx.logDonationEntry_(env.ss, {
-    senderId: '40700000000', senderName: 'Ion', tipMiscare: 'Donatie', sumaRon: 100, sursaPlata: 'Revolut', autorizat: true, confirmat: true
   });
 
   // +6h (18:00) -> nothing to announce (watchdog threshold is 14h)
@@ -561,7 +536,7 @@ runTest('10. Proactive group alerts: quiet hours, min hours, daily cap, & feedin
   assert(res.sent === true, 'Next day should send again');
 });
 
-runTest('11. curataDateNerelevante: adversarial config & high-volume cleanup preserves Donatii_Bani & Vizite_Vet', () => {
+runTest('11. curataDateNerelevante: adversarial config & high-volume cleanup preserves Vizite_Vet', () => {
   const env = createGasEnv({ startTime: '2026-12-08T12:00:00' });
   env.ctx.setupSheets();
 
@@ -570,7 +545,7 @@ runTest('11. curataDateNerelevante: adversarial config & high-volume cleanup pre
   for (let r = 1; r < cfgData.length; r++) {
     const k = String(cfgData[r][0]).toLowerCase();
     if (k === 'retentie_jurnal_zile' || k === 'sterge_neconfirmate_zile') cfgSheet.getRange(r + 1, 2).setValue(0);
-    if (k === 'pastreaza_istoric_financiar' || k === 'pastreaza_istoric_medical') cfgSheet.getRange(r + 1, 2).setValue('FALSE');
+    if (k === 'pastreaza_istoric_medical') cfgSheet.getRange(r + 1, 2).setValue('FALSE');
   }
 
   const now = new Date('2026-12-08T12:00:00').getTime();
@@ -583,17 +558,14 @@ runTest('11. curataDateNerelevante: adversarial config & high-volume cleanup pre
     hr.appendRow([new Date(now - ageDays * 86400000), 'u' + i, 'N', 'Plicuri', 1, 'Din_Casa', conf, 'Chat', '']);
   }
 
-  const don = env.ss.getSheetByName('Donatii_Bani');
   const vet = env.ss.getSheetByName('Vizite_Vet');
   for (let i = 0; i < 50; i++) {
-    don.appendRow([new Date(now - 365 * 86400000), '40700000000', 'Ion', 'Donatie', 50, 'Revolut', 'TRUE', 'TRUE', 'Old']);
-    vet.appendRow(['VET-' + i, '2025-01-01', 'Control', 'Clinica', 0, 100, 'Efectuata', 'Ion', '']);
+    vet.appendRow(['VET-' + i, '2025-01-01', 'Control', 'Clinica', 0, 'Efectuata', 'Ion', '']);
   }
 
   const stats = env.ctx.curataDateNerelevante();
   assert(stats.deletedFeeding === 400, 'Expected 400 deleted from Jurnal_Hranire, got ' + stats.deletedFeeding);
   assert(hr.getLastRow() === 101, '100 recent rows + header should remain, got ' + hr.getLastRow());
-  assert(don.getLastRow() === 51, 'ALL 50 Donatii_Bani rows MUST be preserved');
   assert(vet.getLastRow() === 51, 'ALL 50 Vizite_Vet rows MUST be preserved');
 
   const url = env.ctx.configurePublicViewerAccess();
@@ -715,7 +687,7 @@ runTest('15. 0-token HELP shortcut (misu ajutor / comenzi / ce stii sa faci)', (
   for (const q of helpQueries) {
     const r = env.post({ text: q.text, senderId: '0788888881', isGroup: q.isGroup });
     assert(r.ok === true && r.intent === 'HELP' && r.tokensUsed === 0, 'Help shortcut should use 0 tokens for: ' + q.text);
-    assert(r.reply.includes('Revolut:') && r.reply.includes('Tabel transparent live:'), 'Help menu must include Revolut and Sheet link');
+    assert(r.reply.includes('Revolut Group Pocket:') && r.reply.includes('@revtag') && r.reply.includes('Tabel transparent live:'), 'Help menu must include Group Pocket @revtag info and Sheet link');
   }
   assert(env.geminiCallCount() === 0, 'Help shortcut must make 0 Gemini calls');
 
@@ -743,12 +715,9 @@ runTest('16. STATUS_PREZENTA: Plecat pauses feeding watchdog; HRANIRE or return 
   const env = createGasEnv({ startTime: '2026-12-08T12:00:00' });
   env.ctx.setupSheets();
 
-  // Seed meal + healthy budget/stock
+  // Seed meal
   env.ctx.handleConfirmedFeeding_(env.ss, env.ctx.loadConfig_(env.ss), {
     senderId: '0711111111', senderName: 'Ana', foodType: 'Plicuri', quantity: 1, paymentSource: 'Din_Casa', channel: 'Chat'
-  });
-  env.ctx.logDonationEntry_(env.ss, {
-    senderId: '40700000000', senderName: 'Ion', tipMiscare: 'Donatie', sumaRon: 100, sursaPlata: 'Revolut', autorizat: true, confirmat: true
   });
 
   // Neighbor reports Mișu is away wandering ("nu e pe la scară, a plecat la plimbare")
@@ -793,7 +762,7 @@ runTest('17. Sentence truncation improvements: ellipses, bare links, newlines & 
   assert(lowFeedRes.reply.includes('Atenție stoc mic: Plicuri: 3'), 'Low stock warning must survive 2-sentence truncation: ' + lowFeedRes.reply);
 });
 
-runTest('18. Adaptive sentence budget: CHAT stays concise (2 on group / 3 private) while STATUS/VET/DONATIE allow 4-5', () => {
+runTest('18. Adaptive sentence budget: CHAT stays concise (2 on group / 3 private) while STATUS/VET/CERERE_POCKET allow 4-5', () => {
   const env = createGasEnv();
   env.ctx.setupSheets();
 
@@ -860,82 +829,50 @@ runTest('19. Multimodal group photos: IGNORE unrelated, comment on cat + restore
   assert(mentionedPhoto.ok === true && mentionedPhoto.reply.includes('Mulțumesc'), 'Mentioned photo must bypass unmentioned cooldown');
 });
 
-runTest('20. Privacy: Script Properties overrides, masked User_IDs, & migrateSensitiveConfigToProperties', () => {
-  const env = createGasEnv();
+runTest('20. Privacy: masked User_IDs & cleanupRemovedMoneySetup removes old money rows, props, & tab', () => {
+  const env = createGasEnv({
+    props: {
+      REVOLUT_LINK: 'https://revolut.me/old_test',
+      TITULAR_REVOLUT: 'Old Holder',
+      ID_AUTORIZAT_PUSCULITA: '40799111222',
+      NOTA_DONATIE: 'Old note',
+      REVOLUT_STRICT_POCKET: 'true',
+      REVOLUT_POCKET_NAME: 'Mișu'
+    }
+  });
   env.ctx.setupSheets();
 
-  // Set custom values in Config sheet + pre-existing raw phone rows in logs
+  // Simulate legacy sheet rows & tab left over from older versions
   const cfgSheet = env.ss.getSheetByName('Config');
-  const cfgRows = cfgSheet.getDataRange().getValues();
-  for (let i = 1; i < cfgRows.length; i++) {
-    if (cfgRows[i][0] === 'Revolut_Link') cfgRows[i][1] = 'https://revolut.me/real_trezorier';
-    if (cfgRows[i][0] === 'Titular_Revolut') cfgRows[i][1] = 'Trezorier Real (Ap. 5)';
-    if (cfgRows[i][0] === 'ID_Autorizat_Pusculita') cfgRows[i][1] = '40799111222';
-  }
-  cfgSheet.getRange(1, 1, cfgRows.length, cfgRows[0].length).setValues(cfgRows);
+  cfgSheet.appendRow(['Revolut_Link', 'https://revolut.me/old_test', 'Legacy']);
+  cfgSheet.appendRow(['Titular_Revolut', 'Old Holder', 'Legacy']);
+  cfgSheet.appendRow(['Pastreaza_Istoric_Financiar', 'TRUE', 'Legacy']);
+  const legacyDon = env.ss.insertSheet('Donatii_Bani');
+  legacyDon.appendRow(['Timestamp', 'User_ID', 'Nume', 'Tip_Miscare', 'Suma_RON']);
 
   env.ss.getSheetByName('Jurnal_Hranire').appendRow([
     new Date(), '+40711222333', 'Vecin 1', 'Plicuri', 1, 'Din_Casa', true, 'Group', 'Test vechi'
-  ]);
-  env.ss.getSheetByName('Donatii_Bani').appendRow([
-    new Date(), '0722333444', 'Vecin 2', 'Donatie', 50, 'RON', 'Revolut', 'Test donatie veche'
   ]);
   env.ss.getSheetByName('Limite_Zi').appendRow([
     '2026-12-09', '40733444555', 'Vecin 3', 2, new Date()
   ]);
 
-  // Run migration
-  const mig = env.ctx.migrateSensitiveConfigToProperties();
-  assert(mig && mig.ok === true, 'Migration must succeed');
-  assert(env.scriptProps.REVOLUT_LINK === 'https://revolut.me/real_trezorier', 'REVOLUT_LINK migrated to Script Properties');
-  assert(env.scriptProps.TITULAR_REVOLUT === 'Trezorier Real (Ap. 5)', 'TITULAR_REVOLUT migrated to Script Properties');
-  assert(env.scriptProps.ID_AUTORIZAT_PUSCULITA === '40799111222', 'ID_AUTORIZAT_PUSCULITA migrated to Script Properties');
+  const clean = env.ctx.cleanupRemovedMoneySetup();
+  assert(clean && clean.ok === true, 'cleanupRemovedMoneySetup must succeed');
+  assert(clean.deletedDonatiiTab === true && env.ss.getSheetByName('Donatii_Bani') === null, 'Legacy Donatii_Bani tab must be deleted');
+  assert(!('REVOLUT_LINK' in env.scriptProps) && !('TITULAR_REVOLUT' in env.scriptProps) && !('ID_AUTORIZAT_PUSCULITA' in env.scriptProps), 'Legacy money Script Properties must be deleted');
 
-  // Verify Config sheet is redacted
-  const afterCfg = cfgSheet.getDataRange().getValues();
-  const cfgMap = Object.fromEntries(afterCfg.slice(1).map(r => [r[0], r[1]]));
-  assert(cfgMap.Revolut_Link === '[Privat — Script Properties]', 'Config Revolut_Link redacted');
-  assert(cfgMap.Titular_Revolut === '[Privat — Script Properties]', 'Config Titular_Revolut redacted');
-  assert(cfgMap.ID_Autorizat_Pusculita === '[Privat — Script Properties]', 'Config ID_Autorizat_Pusculita redacted');
+  const cfgMap = Object.fromEntries(cfgSheet.getDataRange().getValues().slice(1).map(r => [r[0], r[1]]));
+  assert(!('Revolut_Link' in cfgMap) && !('Titular_Revolut' in cfgMap) && !('Pastreaza_Istoric_Financiar' in cfgMap), 'Legacy Config keys must be removed');
 
-  // Verify pre-existing rows in Sheet are masked (usr_...)
+  // Verify pre-existing & new rows in Sheet are masked (usr_...)
   const feedRow = env.ss.getSheetByName('Jurnal_Hranire').getDataRange().getValues()[1];
-  const donRow = env.ss.getSheetByName('Donatii_Bani').getDataRange().getValues()[1];
   const limRow = env.ss.getSheetByName('Limite_Zi').getDataRange().getValues()[1];
   assert(/^usr_[0-9a-f]{8}$/.test(feedRow[1]), 'Pre-existing Jurnal_Hranire User_ID must be masked: ' + feedRow[1]);
-  assert(/^usr_[0-9a-f]{8}$/.test(donRow[1]), 'Pre-existing Donatii_Bani User_ID must be masked: ' + donRow[1]);
   assert(/^usr_[0-9a-f]{8}$/.test(limRow[1]), 'Pre-existing Limite_Zi User_ID must be masked: ' + limRow[1]);
-
-  // Verify new HRANIRE + DONATIE write masked User_IDs AND DONATIE still exposes migrated Revolut details
-  env.setGeminiResponder(() => ({
-    intent: 'DONATIE',
-    actiune_confirmata: true,
-    suma_ron: 30,
-    reply: 'Mulțumim pentru donație!'
-  }));
-  const donRes = env.post({ text: 'Mișu, am donat 30 lei', senderId: '0744555666', senderName: 'Elena', isGroup: true });
-  assert(donRes.reply.includes('revolut.me/real_trezorier') && donRes.reply.includes('Trezorier Real'), 'Migrated Revolut details must be used from Script Properties');
-  const donRows = env.ss.getSheetByName('Donatii_Bani').getDataRange().getValues();
-  const newDonUid = donRows[donRows.length - 1][1];
-  assert(/^usr_[0-9a-f]{8}$/.test(newDonUid) && !String(newDonUid).includes('0744555666'), 'New Donatii_Bani row must mask User_ID: ' + newDonUid);
-
-  // Verify authorization STILL works in memory using raw senderId against Script Properties ID_AUTORIZAT_PUSCULITA
-  env.setGeminiResponder(() => ({
-    intent: 'CUMPARATURA',
-    actiune_confirmata: true,
-    tip_hrana: 'Plicuri',
-    cantitate: 10,
-    sursa_plata: 'Buget_Bloc',
-    suma_ron: 45,
-    reply: 'Am scăzut din pușculița blocului!'
-  }));
-  const authRes = env.post({ text: 'Mișu, am luat 10 plicuri cu 45 lei din bugetul blocului', senderId: '+40799111222', senderName: 'Trezorier', isGroup: true });
-  const lastDonRow = env.ss.getSheetByName('Donatii_Bani').getDataRange().getValues().slice(-1)[0];
-  assert(authRes.ok === true && authRes.este_autorizat_pusculita === true && Number(lastDonRow[4]) === -45, 'Treasurer raw senderId must authorize Buget_Bloc via Script Properties');
-  assert(/^usr_[0-9a-f]{8}$/.test(lastDonRow[1]), 'Authorized Buget_Bloc row must still mask User_ID in Sheet');
 });
 
-runTest('21. Revolut Group Pocket invite requests: guided reply, masked log, MailApp alert & dedupe', () => {
+runTest('21. Revolut Group Pocket invite requests: @revtag ask, zero personal links, masked log, MailApp alert & dedupe', () => {
   const env = createGasEnv();
   env.ctx.setupSheets();
 
@@ -954,7 +891,8 @@ runTest('21. Revolut Group Pocket invite requests: guided reply, masked log, Mai
   });
 
   assert(res1.ok === true, 'CERERE_POCKET request must succeed');
-  assert(res1.reply.includes('Make me discoverable') && res1.reply.includes('revolut.me/exemplu'), 'Reply must guide neighbor on Revolut steps + link: ' + res1.reply);
+  assert(res1.reply.includes('@revtag') && res1.reply.includes('Make me discoverable'), 'Reply must ask for @revtag + discoverable: ' + res1.reply);
+  assert(!res1.reply.includes('revolut.me'), 'Reply must NOT contain any personal revolut.me link: ' + res1.reply);
   assert(env.sentEmails.length === 1, 'Expected 1 MailApp notification email, got ' + env.sentEmails.length);
   assert(env.sentEmails[0].to === 'trezorier@example.com', 'Email must target owner email');
   assert(env.sentEmails[0].body.includes('40777888999') && env.sentEmails[0].body.includes('@andrei99'), 'Private email must include contact & RevTag info');
@@ -972,99 +910,31 @@ runTest('21. Revolut Group Pocket invite requests: guided reply, masked log, Mai
     isGroup: true,
     chatId: '120363000000@g.us'
   });
-  assert(res2.ok === true && res2.reply.includes('Make me discoverable'), 'Second request must still return guidance');
+  assert(res2.ok === true && res2.reply.includes('@revtag') && res2.reply.includes('Make me discoverable'), 'Second request must still return @revtag + discoverable guidance');
   assert(env.sentEmails.length === 1, 'Duplicate request within 10 min must not spam admin email');
   assert(env.ss.getSheetByName('Jurnal_Proactiv').getDataRange().getValues().length === 2, 'Duplicate request must not spam Jurnal_Proactiv');
 });
 
-runTest('22. Revolut notification auto-sync: WEBHOOK_SECRET guard, cat filter, comma decimals, & dedupe', () => {
-  // Without WEBHOOK_SECRET configured -> rejected for security
-  const noSecEnv = createGasEnv();
-  noSecEnv.ctx.setupSheets();
-  const rej = noSecEnv.post({
-    source: 'revolut_notification',
-    revolutNotification: 'Elena added 50 RON to Mișu'
-  });
-  assert(rej.ok === false && rej.reason === 'revolut_sync_requires_webhook_secret', 'Must require WEBHOOK_SECRET');
-
-  // With WEBHOOK_SECRET configured
-  const env = createGasEnv({ props: { WEBHOOK_SECRET: 'rev-sec' } });
+runTest('22. Legacy donation intent routes to Group Pocket guidance & ADMIN_PHONES enables 24h feeding corrections', () => {
+  const env = createGasEnv({ startTime: '2026-12-08T12:00:00', props: { ADMIN_PHONES: '40700000000' } });
   env.ctx.setupSheets();
-  const initialGemini = env.geminiCallCount();
 
-  // Personal grocery payment -> safely ignored!
-  const grocery = env.post({
-    source: 'revolut_notification',
-    revolutNotification: 'Ai plătit 22,50 RON la Mega Image'
-  }, { secret: 'rev-sec' });
-  assert(grocery.ignored === true && grocery.reason === 'revolut_not_cat_related', 'Non-cat expense must be ignored: ' + JSON.stringify(grocery));
-  assert(env.ctx.getPiggyBankBalance_(env.ss) === 0, 'Grocery payment must not alter piggy bank');
+  // Even if Gemini emits legacy DONATIE or CONFIRMARE_DONATIE, bot responds cleanly with Group Pocket guidance
+  env.setGeminiResponder(() => ({ intent: 'DONATIE', actiune_confirmata: true, suma_ron: 50, reply: 'Mulțumim!' }));
+  const legRes = env.post({ text: 'Cum pot să ajut cu bani pentru Mișu?', senderId: '0755555555', senderName: 'Elena', isGroup: true });
+  assert(legRes.reply.includes('@revtag') && legRes.reply.includes('Group Pocket') && !legRes.reply.includes('revolut.me'), 'Legacy DONATIE must route safely to Pocket guidance: ' + legRes.reply);
 
-  // Unauthorized explicit senderId -> rejected!
-  const badSender = env.post({
-    source: 'revolut_notification',
-    senderId: '0799999999',
-    revolutNotification: 'Ai plătit 10 RON la Animax'
-  }, { secret: 'rev-sec' });
-  assert(badSender.ok === false && badSender.reason === 'unauthorized_treasurer', 'Wrong explicit senderId must be rejected');
-
-  // Group Pocket incoming deposit (+65.50 RON)
-  const dep = env.post({
-    source: 'revolut_notification',
-    revolutNotification: 'Elena added 65,50 RON to Mișu',
-    counterparty: 'Elena'
-  }, { secret: 'rev-sec' });
-  assert(dep.ok === true && dep.suma_ron === 65.5 && dep.sold_ron === 65.5 && dep.tokensUsed === 0, 'Deposit must credit 65.5 RON at 0 tokens: ' + JSON.stringify(dep));
-
-  // Duplicate notification within 2 minutes -> deduped!
-  const depDup = env.post({
-    source: 'revolut_notification',
-    revolutNotification: 'Elena added 65,50 RON to Mișu',
-    counterparty: 'Elena'
-  }, { secret: 'rev-sec' });
-  assert(depDup.ignored === true && depDup.reason === 'duplicate_revolut_notification', 'Duplicate Revolut notification must be deduped');
-  assert(env.ctx.getPiggyBankBalance_(env.ss) === 65.5, 'Duplicate must not double-credit balance');
-
-  // Outgoing pet-shop purchase (-45.50 RON)
-  const petBuy = env.post({
-    source: 'revolut_notification',
-    revolutNotification: 'Ai plătit 45,50 RON la Animax'
-  }, { secret: 'rev-sec' });
-  assert(petBuy.ok === true && petBuy.suma_ron === -45.5 && petBuy.sold_ron === 20, 'Animax spend must deduct 45.5 -> balance 20 RON');
-
-  // Outgoing vet clinic purchase (-15 RON)
-  const vetBuy = env.post({
-    source: 'revolut_notification',
-    revolutNotification: 'Paid 15 RON at VetPlus clinic'
-  }, { secret: 'rev-sec' });
-  assert(vetBuy.ok === true && vetBuy.suma_ron === -15 && vetBuy.sold_ron === 5, 'Vet spend must deduct 15 -> balance 5 RON');
-  assert(env.geminiCallCount() === initialGemini, 'Revolut auto-sync must consume 0 Gemini tokens');
-
-  // Strict Pocket mode: ignores generic Animax/Vet without "Mișu", accepts withdrawals/deposits mentioning "Mișu" or dedicatedCard/force
-  const strictRes = env.ctx.enableStrictRevolutPocket('Mișu');
-  assert(strictRes.ok === true && env.scriptProps.REVOLUT_STRICT_POCKET === 'true' && env.scriptProps.REVOLUT_POCKET_NAME === 'Mișu', 'enableStrictRevolutPocket must set Script Properties');
-
-  const ignoredAnimax = env.post({
-    source: 'revolut_notification',
-    revolutNotification: 'Ai plătit 40 RON la Animax'
-  }, { secret: 'rev-sec' });
-  assert(ignoredAnimax.ignored === true && ignoredAnimax.reason === 'revolut_not_pocket_match', 'Strict pocket mode must ignore personal Animax purchase');
-  assert(env.ctx.getPiggyBankBalance_(env.ss) === 5, 'Strict mode must not deduct ignored purchase');
-
-  const pocketWithdraw = env.post({
-    source: 'revolut_notification',
-    revolutNotification: 'Ai retras 3,50 RON din Mișu'
-  }, { secret: 'rev-sec' });
-  assert(pocketWithdraw.ok === true && pocketWithdraw.suma_ron === -3.5 && pocketWithdraw.sold_ron === 1.5, 'Strict pocket mode must log Mișu pocket withdrawal -> 1.5 RON');
-
-  const cardForce = env.post({
-    source: 'revolut_notification',
-    revolutNotification: 'Ai plătit 1,50 RON la Zooplus',
-    dedicatedCard: true
-  }, { secret: 'rev-sec' });
-  assert(cardForce.ok === true && cardForce.suma_ron === -1.5 && cardForce.sold_ron === 0, 'dedicatedCard bypass must still work in strict mode -> 0 RON');
-  assert(env.ctx.normalizePaymentSource_('din piggy bank') === 'Buget_Bloc', 'piggy bank must normalize to Buget_Bloc');
-  assert(env.ctx.hasRelevantKeywords_('Vreau detalii despre piggy bank-ul lui Mișu pentru hrană'), 'piggy bank keyword must be recognized');
+  // Admin phone can correct another neighbor feeding within 24h
+  env.ctx.handleConfirmedFeeding_(env.ss, env.ctx.loadConfig_(env.ss), {
+    senderId: '0711111111', senderName: 'Ana', foodType: 'Plicuri', quantity: 1, paymentSource: 'Bani_Proprii', channel: 'Chat'
+  });
+  env.advanceHours(5);
+  env.setGeminiResponder(() => ({
+    intent: 'CORECTARE_HRANIRE', actiune_confirmata: true, tip_hrana: 'Pateu', cantitate: 1, sursa_plata: 'Din_Casa', reply: 'Corectat!'
+  }));
+  const adminFix = env.post({ text: 'Mișu, modifică hrănirea Anei în 1 pateu din casă', senderId: '0700000000', senderName: 'Admin', isGroup: true });
+  assert(adminFix.ok === true && adminFix.reply.includes('Pateu') && adminFix.reply.includes('Din_Casa'), 'Admin phone must allow 24h correction: ' + adminFix.reply);
+  assert(env.ctx.getStockMap_(env.ss).Pateu === -1 || env.ss.getSheetByName('Jurnal_Hranire').getRange(2, 4).getValues()[0][0] === 'Pateu', 'Feeding row type updated to Pateu');
 });
 
 runTest('23. Pateu/Conserva separation & default brought-from-home (Bani_Proprii) when stock not mentioned', () => {
@@ -1126,7 +996,6 @@ runTest('24. Chat & photo stock updates (anyone) + live corrections for stock & 
     isGroup: true
   });
   assert(photoStock.ok === true && photoStock.reply.includes('Plicuri: 5') && photoStock.reply.includes('Pateu: 3'), 'Photo stock update reply must list updated values: ' + photoStock.reply);
-  assert(env.ss.getSheetByName('Donatii_Bani').getLastRow() === 1, 'ACTUALIZARE_STOC must not create money rows in Donatii_Bani');
   const stock1 = env.ctx.getStockMap_(env.ss);
   assert(stock1.Plicuri === 5 && stock1.Bobite_Kg === 1.5 && stock1.Pateu === 3, 'All 3 items including Pateu must be set in Stoc_Hrana');
 
@@ -1174,17 +1043,14 @@ runTest('25. Full vet & treatment lifecycle: in-place visit updates, future pre-
   const env = createGasEnv({ startTime: '2026-12-08T09:00:00' });
   env.ctx.setupSheets();
 
-  // Keep stock & balance healthy so only vet/treatment alerts trigger
-  env.ctx.logDonationEntry_(env.ss, {
-    senderId: '40700000000', senderName: 'Ion', tipMiscare: 'Donatie', sumaRon: 300, sursaPlata: 'Revolut', autorizat: true, confirmat: true
-  });
+  // Keep feeding recent so only vet/treatment alerts trigger
   env.ctx.handleConfirmedFeeding_(env.ss, env.ctx.loadConfig_(env.ss), {
     senderId: '0711111111', senderName: 'Ana', foodType: 'Plicuri', quantity: 1, paymentSource: 'Bani_Proprii', channel: 'Chat'
   });
 
-  // 1) Schedule vet visit -> reschedule -> complete in place (still 1 row in Vizite_Vet!) -> deducts Buget_Bloc once
+  // 1) Schedule vet visit -> reschedule -> complete in place (still 1 row in Vizite_Vet!)
   env.setGeminiResponder(() => ({
-    intent: 'VIZITA_VET', actiune_confirmata: true, motiv_vet: 'Vaccin anual', data_vet: '2026-12-10', clinica_vet: 'VetPlus', status_vet: 'Programata', suma_ron: 100
+    intent: 'VIZITA_VET', actiune_confirmata: true, motiv_vet: 'Vaccin anual', data_vet: '2026-12-10', clinica_vet: 'VetPlus', status_vet: 'Programata', cost_estimat_ron: 100
   }));
   env.post({ text: 'Mișu, am programat vaccin anual pe 10 decembrie la VetPlus', senderId: '0700000000', senderName: 'Ion', isGroup: true });
   assert(env.ss.getSheetByName('Vizite_Vet').getLastRow() === 2, 'Should create 1 scheduled row');
@@ -1197,14 +1063,13 @@ runTest('25. Full vet & treatment lifecycle: in-place visit updates, future pre-
   assert(env.ss.getSheetByName('Vizite_Vet').getLastRow() === 2, 'Reschedule must update in place, not duplicate');
   assert(env.ss.getSheetByName('Vizite_Vet').getRange(2, 2).getValues()[0][0] === '2026-12-11', 'Date updated to 2026-12-11');
 
-  // Complete visit with final cost 120 RON -> same single row becomes Efectuata, balance 300 -> 180
+  // Complete visit in place -> same single row becomes Efectuata
   env.setGeminiResponder(() => ({
-    intent: 'VIZITA_VET', actiune_confirmata: true, motiv_vet: 'Vaccin anual', status_vet: 'Efectuata', suma_ron: 120, sursa_plata: 'Buget_Bloc'
+    intent: 'VIZITA_VET', actiune_confirmata: true, motiv_vet: 'Vaccin anual', status_vet: 'Efectuata', cost_estimat_ron: 120
   }));
-  env.post({ text: 'Mișu, am făcut vaccinul azi, a costat 120 lei din pușculița lui Mișu', senderId: '0700000000', senderName: 'Ion', isGroup: true });
+  env.post({ text: 'Mișu, am făcut vaccinul azi, a costat 120 lei', senderId: '0700000000', senderName: 'Ion', isGroup: true });
   assert(env.ss.getSheetByName('Vizite_Vet').getLastRow() === 2, 'Completing visit must reuse same row');
-  assert(env.ss.getSheetByName('Vizite_Vet').getRange(2, 7).getValues()[0][0] === 'Efectuata', 'Visit status must become Efectuata');
-  assert(env.ctx.getPiggyBankBalance_(env.ss) === 180, 'Completed Buget_Bloc vet visit must deduct 120 RON (300 -> 180)');
+  assert(env.ss.getSheetByName('Vizite_Vet').getRange(2, 6).getValues()[0][0] === 'Efectuata' || env.ss.getSheetByName('Vizite_Vet').getRange(2, 7).getValues()[0][0] === 'Efectuata', 'Visit status must become Efectuata');
 
   // Cancel a newly scheduled visit in place
   env.setGeminiResponder(() => ({
@@ -1215,7 +1080,7 @@ runTest('25. Full vet & treatment lifecycle: in-place visit updates, future pre-
     intent: 'VIZITA_VET', actiune_confirmata: true, motiv_vet: 'Control urechi', status_vet: 'Anulata'
   }));
   env.post({ text: 'Mișu, s-a anulat controlul de urechi', senderId: '0700000000', senderName: 'Ion', isGroup: true });
-  assert(env.ss.getSheetByName('Vizite_Vet').getLastRow() === 3 && env.ss.getSheetByName('Vizite_Vet').getRange(3, 7).getValues()[0][0] === 'Anulata', 'Cancelled visit updated in place to Anulata');
+  assert(env.ss.getSheetByName('Vizite_Vet').getLastRow() === 3 && (env.ss.getSheetByName('Vizite_Vet').getRange(3, 6).getValues()[0][0] === 'Anulata' || env.ss.getSheetByName('Vizite_Vet').getRange(3, 7).getValues()[0][0] === 'Anulata'), 'Cancelled visit updated in place to Anulata');
 
   // 2) Schedule future treatment starting TOMORROW (2026-12-09) for 5 days, every 12h
   env.setGeminiResponder(() => ({
@@ -1266,10 +1131,7 @@ runTest('26. Pull-based proactive_poll over HTTPS webhook (0 tokens, no outbound
   const env = createGasEnv({ startTime: '2026-12-09T11:00:00', props: { WEBHOOK_SECRET: 'poll-sec' } });
   env.ctx.setupSheets();
 
-  // Keep stock & balance healthy, add an active treatment due today
-  env.ctx.logDonationEntry_(env.ss, {
-    senderId: '40700000000', senderName: 'Ion', tipMiscare: 'Donatie', sumaRon: 200, sursaPlata: 'Revolut', autorizat: true, confirmat: true
-  });
+  // Keep feeding recent, add an active treatment due today
   env.ctx.handleConfirmedFeeding_(env.ss, env.ctx.loadConfig_(env.ss), {
     senderId: '0711111111', senderName: 'Ana', foodType: 'Plicuri', quantity: 1, paymentSource: 'Bani_Proprii', channel: 'Chat'
   });

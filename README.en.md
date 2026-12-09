@@ -19,16 +19,16 @@
   - Daily per-user AI message quota (`limita_mesaje_zi_user`, tracked in `Limite_Zi`).
   - **Optional Zero-AI mode**: neighbors can log feedings, donations, or vet actions via a Google Form (`onFormSubmit`) with zero Gemini API calls.
 - **Anti-duplicate feeding**: logs `HRANIRE` only on confirmed actions (never on questions or guesses) and blocks duplicates within `fereastra_anti_duplicat_min` (default 15 minutes).
-- **Transparent piggy bank (3 payment situations)**:
-  - `Din_Casa`: deducts from shared building stock (`Stoc_Hrana`).
-  - `Bani_Proprii`: neighbor paid personally (never deducts from the shared piggy bank).
-  - `Buget_Bloc`: negative `suma_ron` deductions in `Donatii_Bani` are allowed **only** if `este_autorizat_pusculita == true` (normalized phone/ID match against `id_autorizat_pusculita`) and payment is clearly from `Buget_Bloc`.
-- **Clear donations**: always displays `revolut_link`, `titular_revolut`, and `nota_donatie`.
-- **Security & Short Memory**: optional `WEBHOOK_SECRET` anti-spoofing check on `doPost`, treasurer `CONFIRMARE_DONATIE` flow for pending donations, and `CacheService` for 2–3 turn short memory + fast `Limite_Zi` quota checks.
-- **Captionless Group Photos (`Gemini Vision` + Cooldown)**: checks lightweight `jpegThumbnail` (~258 tokens) on unmentioned group photos, replies only if a cat/food is detected (`IGNORE` for unrelated photos), restores `Prezent` status automatically, and enforces burst debounce + `cooldown_poze_min` / `max_poze_grup_zi`.
-- **Zero-AI + Group Sync**: `onFormSubmit` runs with zero API keys and optionally posts a concise summary to `GROUP_CHAT_ID`.
-- **Vet, Presence (`Prezent`/`Plecat`) & Feeding Watchdog**: logs `VIZITA_VET`, checks off `TRATAMENT_VET`, flags low stock (`prag_alerte_plicuri`, `prag_alerte_bobite_kg`), `sezon_special`, prolonged unfed intervals (`ore_alerta_nehranit`, 1 alert per episode + auto-paused when neighbors report via `STATUS_PREZENTA` that Mișu is away wandering), and sends proactive group reminders respecting `ore_liniste_grup`, `max_proactive_grup_zi`, and `min_ore_intre_proactive`.
-- **Data safety guards**: `curataDateNerelevante()` enforces minimum safety guards that always preserve `Donatii_Bani` and `Vizite_Vet`.
+- **2 clear food sources (no complex money ledger):**
+  - `Bani_Proprii` (default): brought from home / neighbor's own food (never deducts shared stock).
+  - `Din_Casa`: deducts from shared stock (`Stoc_Hrana`) only when explicitly mentioned (`din stoc`, `shared stock`).
+  - Open `ACTUALIZARE_STOC` (text or photo) + `CORECTARE_HRANIRE` directly from chat.
+- **Private Revolut Group Pocket (invite on request):** pooling lives privately in Revolut (`CERERE_POCKET` prompts for `@revtag` + phone and emails the admin instantly).
+- **Security & Short Memory:** `WEBHOOK_SECRET` anti-spoofing check on `doPost`, `User_ID` pseudonymization (`usr_xxxxxxxx`), and `CacheService` short memory + fast `Limite_Zi` quota checks.
+- **Captionless Group Photos (`Gemini Vision` + Cooldown):** checks lightweight `jpegThumbnail` (~258 tokens) on unmentioned group photos, replies only if a cat/food is detected (`IGNORE` for unrelated photos), restores `Prezent` status automatically, and enforces burst debounce + `cooldown_poze_min` / `max_poze_grup_zi`.
+- **Zero-AI + Group Sync:** `onFormSubmit` runs with zero API keys and optionally posts a concise summary to `GROUP_CHAT_ID`.
+- **Vet, Presence (`Prezent`/`Plecat`) & Watchdog:** creates/updates/cancels `Vizite_Vet` in place, manages `Tratamente_Vet` with future pre-alerts and anti-overdose protection, flags low stock, prolonged unfed intervals (`ore_alerta_nehranit`), and runs HTTPS proactive polling from the bridge (`PROACTIVE_POLL_MS`).
+- **Data safety guards:** `curataDateNerelevante()` always preserves medical history (`Vizite_Vet` and `Tratamente_Vet`).
 
 ---
 

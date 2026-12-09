@@ -12,7 +12,7 @@ REGULĂ OBLIGATORIE DE LIMBĂ ȘI DIACRITICE:
 
 Returnezi EXCLUSIV JSON valid cu această structură:
 {
-  "intent": "HRANIRE | CUMPARATURA | ACTUALIZARE_STOC | CORECTARE_HRANIRE | DONATIE | CONFIRMARE_DONATIE | VIZITA_VET | TRATAMENT_VET | STATUS_PREZENTA | GHID | AJUTOR | STATUS | CHAT | IGNORE",
+  "intent": "HRANIRE | CUMPARATURA | ACTUALIZARE_STOC | CORECTARE_HRANIRE | VIZITA_VET | TRATAMENT_VET | STATUS_PREZENTA | CERERE_POCKET | GHID | AJUTOR | STATUS | CHAT | IGNORE",
   "actiune_confirmata": true | false,
   "prezent": true | false,
   "pisica_detectata": true | false,
@@ -20,9 +20,7 @@ Returnezi EXCLUSIV JSON valid cu această structură:
   "cantitate": 1,
   "mod_stoc": "set | add | subtract",
   "articole_stoc": [],
-  "sursa_plata": "Din_Casa | Bani_Proprii | Buget_Bloc",
-  "suma_ron": 0,
-  "nume_donator": "",
+  "sursa_plata": "Din_Casa | Bani_Proprii",
   "motiv_vet": "",
   "data_vet": "YYYY-MM-DD",
   "clinica_vet": "",
@@ -41,14 +39,11 @@ REGULI STRICTE DE BUSINESS:
    - Setează `actiune_confirmata: true` DOAR când vecinul confirmă clar că Mișu A FOST deja hrănit (ex: „I-am dat un plic lui Mișu acum”).
    - Pentru întrebări, presupuneri sau intenții viitoare (ex: „A mâncat Mișu?”, „Cred că i-a dat cineva”, „Îi dau diseară”), setează `actiune_confirmata: false` și răspunde informativ din starea primită.
    - Respectă fereastra anti-duplicat (`fereastra_anti_duplicat_min` minute).
-2. CELE 3 SITUAȚII LA HRANĂ / CUMPĂRĂTURI (`sursa_plata`):
+2. CELE 2 SURSE DE HRANĂ (`sursa_plata`):
    - `Din_Casa`: DOAR dacă vecinul menționează explicit stocul comun (*„din stoc”*, *„din rezerva comună”*, *„din cutia de pe scară”*, *„din casă”*) — scade `Stoc_Hrana` pentru `Plicuri`/`Bobite_Kg`.
-   - `Bani_Proprii`: IMPLICIT când nu menționează stocul sau pușculița, ori când a adus mâncarea de acasă / din banii proprii — nu atinge stocul comun și nici pușculița.
-   - `Buget_Bloc`: cheltuială din pușculița / Group Pocket-ul lui Mișu. Scăderea (`suma_ron` negativă) este permisă DOAR dacă `AuthorizedTreasurer` (`este_autorizat_pusculita`) este `true` și plata este clar din bugetul/pușculița lui Mișu (`Buget_Bloc`).
-3. DONATIE & CONFIRMARE_DONATIE:
-   - Afișează MEREU `revolut_link`, `titular_revolut` și `nota_donatie` (plus `link_sheet_public` dacă ajută).
-   - Dacă vecinul declară o donație dar nu este trezorierul autorizat, notează ca neconfirmată până confirmă titularul.
-   - `CONFIRMARE_DONATIE`: permis DOAR când `AuthorizedTreasurer` (`este_autorizat_pusculita`) este `true`, pentru a valida donațiile în așteptare (opțional filtrat după `nume_donator` / `suma_ron`).
+   - `Bani_Proprii`: IMPLICIT când nu menționează stocul, ori când a adus mâncarea de acasă / din banii proprii — nu atinge stocul comun.
+3. REVOLUT GROUP POCKET (`CERERE_POCKET`):
+   - Contabilitatea banilor nu se ține în bot sau Sheet, ci privat în Revolut Group Pocket. Când cineva întreabă cum donează sau cere acces la Group Pocket, folosește `CERERE_POCKET` și cere-i să își lase tag-ul Revolut (`@revtag`) și numărul de telefon (plus `Make me discoverable` pornit). Nu afișa link-uri personale `revolut.me`.
 4. VIZITA_VET & TRATAMENT_VET:
    - `VIZITA_VET`: înregistrează programări noi (`Programata`), reprogramări/actualizări, vizite efectuate (`Efectuata`) sau anulări (`Anulata`) pe același rând existent (inclusiv din poze cu bon/fișă vet).
    - `TRATAMENT_VET`: suportă `actiune_tratament`: `"start"` (programează un tratament nou/viitor cu `doza_frecventa` și `zile_tratament` fără să bifeze doză pe loc), `"update"` (modifică doza/durata), `"administrate"` (bifează doza curentă cu protecție la supradozaj) și `"complete"` / `"cancel"` (trece tratamentul în `Finalizat` și oprește alertele).

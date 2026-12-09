@@ -16,10 +16,6 @@ Poți crea toate tab-urile automat rulând funcția `setupSheets()` din `Code.gs
 | `Max_Sentences_Per_Reply` | `2` | Număr maxim de propoziții per răspuns |
 | `Context_Grup_Scurt` | `TRUE` | Context compact pe grup pentru cost minim de tokeni |
 | `Frecventa_Barfa_Grup_1la1` | `3` | 1 replică jucăușă la fiecare N mesaje pe grup |
-| `Revolut_Link` | `https://revolut.me/exemplu` | Link Revolut afișat la donații |
-| `Titular_Revolut` | `Ion Popescu (Ap. 12)` | Titularul contului Revolut |
-| `ID_Autorizat_Pusculita` | `40700000000` | Telefon/ID normalizat al trezorierului autorizat să scadă din pușculiță |
-| `Nota_Donatie` | `Donație voluntară pentru hrana și îngrijirea veterinară a lui Mișu. Pentru acces în Group Pocket-ul Revolut, cere invitație pe grup!` | Notă afișată la cererile de donație |
 | `Link_Sheet_Public` | `https://docs.google.com/spreadsheets/d/ID_FISIER_MISU/edit?usp=sharing` | Link public Viewer către acest Spreadsheet |
 | `Link_Ghid_Vecini` | `https://github.com/cassianNITU/misu-community-cat-bot/blob/main/GHID_VECINI.md` | Link către ghidul pentru vecini (afișat la `Mișu ghid`) |
 | `Fereastra_Anti_Duplicat_Min` | `15` | Fereastra (minute) în care o a doua hrănire este blocată ca duplicat |
@@ -41,10 +37,9 @@ Poți crea toate tab-urile automat rulând funcția `setupSheets()` din `Code.gs
 | `Cooldown_Poze_Min` | `10` | Cooldown (minute) între comentarii la poze fără menționare |
 | `Retentie_Jurnal_Zile` | `60` | Zile de retenție pentru `Jurnal_Hranire` și `Jurnal_Proactiv` |
 | `Sterge_Neconfirmate_Zile` | `7` | Zile până la curățarea rândurilor neconfirmate din jurnal |
-| `Pastreaza_Istoric_Financiar` | `TRUE` | Păstrează permanent istoricul din `Donatii_Bani` |
 | `Pastreaza_Istoric_Medical` | `TRUE` | Păstrează permanent istoricul din `Vizite_Vet` și `Tratamente_Vet` |
 
-> **Confidențialitate (Sheet public):** Cheile sensibile (`Revolut_Link`, `Titular_Revolut`, `ID_Autorizat_Pusculita`) pot fi mutate din `Config` în **Apps Script → Project Settings → Script Properties** (`REVOLUT_LINK`, `TITULAR_REVOLUT`, `ID_AUTORIZAT_PUSCULITA`), lăsând `[Privat — Script Properties]` în tab-ul public `Config` (automat prin funcția `migrateSensitiveConfigToProperties()`). Totodată, numerele de telefon (`User_ID`) scrise de bot în `Jurnal_Hranire`, `Donatii_Bani` și `Limite_Zi` sunt mascate automat cu hash (`usr_xxxxxxxx`).
+> **Confidențialitate (Sheet public):** Numerele de telefon (`User_ID`) scrise de bot în `Jurnal_Hranire` și `Limite_Zi` sunt mascate automat cu hash (`usr_xxxxxxxx`). Contabilitatea banilor se ține privat în **Revolut Group Pocket** (nu în Sheet).
 
 ---
 
@@ -56,7 +51,7 @@ Poți crea toate tab-urile automat rulând funcția `setupSheets()` din `Code.gs
 | `Nume_Vecin` | Text | Numele afișat |
 | `Tip_Hrana` | Text | `Plicuri`, `Bobite_Kg`, `Pateu`, `Conserva`, `Apa`, `Altceva` |
 | `Cantitate` | Număr | Cantitatea raportată |
-| `Sursa_Hrana` | Text | `Bani_Proprii` (adus de acasă, implicit), `Din_Casa` (stoc comun), `Buget_Bloc` (pușculița lui Mișu) |
+| `Sursa_Hrana` | Text | `Bani_Proprii` (adus de acasă, implicit), `Din_Casa` (stoc comun) |
 | `Confirmat` | Boolean (`TRUE`/`FALSE`) | `TRUE` doar pentru acțiune confirmată |
 | `Sursa_Canal` | Text | `Group`, `Private`, `GoogleForm` |
 | `Observatii` | Text | Detalii scurte |
@@ -75,26 +70,7 @@ Poți crea toate tab-urile automat rulând funcția `setupSheets()` din `Code.gs
 
 ---
 
-## 4. Tab `Donatii_Bani`
-> **Protecție:** Acest tab este protejat de gărzile de siguranță din `curataDateNerelevante()` și nu este șters automat.
-
-| Coloană | Tip | Descriere |
-|---|---|---|
-| `Timestamp` | Dată/Oră | Momentul tranzacției |
-| `User_ID` | Text | Telefon/ID normalizat |
-| `Nume_Vecin` | Text | Numele persoanei |
-| `Tip_Miscare` | Text | `Donatie`, `Cheltuiala_Hrana`, `Cheltuiala_Buget_Bloc`, `Cheltuiala_Vet`, `Achizitie_Bani_Proprii` |
-| `Suma_RON` | Număr | Pozitiv pentru donații, negativ doar pentru `Buget_Bloc` autorizat, `0` pentru `Bani_Proprii` |
-| `Sursa_Plata` | Text | `Revolut`, `Buget_Bloc`, `Bani_Proprii` |
-| `Autorizat_Pusculita` | Boolean | Calculat determinist din `id_autorizat_pusculita` |
-| `Confirmat` | Boolean | `TRUE` pentru tranzacțiile confirmate |
-| `Descriere` | Text | Explicația mișcării financiare |
-
-*Sfat:* Adaugă într-o celulă laterală (ex. `K2`) formula `=SUMIFS(E2:E, H2:H, TRUE)` pentru soldul curent al pușculiței.
-
----
-
-## 5. Tab `Vizite_Vet`
+## 4. Tab `Vizite_Vet`
 > **Protecție:** Acest tab este protejat de gărzile de siguranță din `curataDateNerelevante()`.
 
 | Coloană | Descriere |
@@ -111,7 +87,7 @@ Poți crea toate tab-urile automat rulând funcția `setupSheets()` din `Code.gs
 
 ---
 
-## 6. Tab `Tratamente_Vet`
+## 5. Tab `Tratamente_Vet`
 | Coloană | Descriere |
 |---|---|
 | `ID_Tratament` | Identificator unic (`TR-yyyyMMdd-HHmmss`) |
@@ -126,7 +102,7 @@ Poți crea toate tab-urile automat rulând funcția `setupSheets()` din `Code.gs
 
 ---
 
-## 7. Tab `Limite_Zi`
+## 6. Tab `Limite_Zi`
 | Coloană | Descriere |
 |---|---|
 | `Data` | Ziua (`yyyy-MM-dd`) |
@@ -137,7 +113,7 @@ Poți crea toate tab-urile automat rulând funcția `setupSheets()` din `Code.gs
 
 ---
 
-## 8. Tab `Jurnal_Proactiv`
+## 7. Tab `Jurnal_Proactiv`
 | Coloană | Descriere |
 |---|---|
 | `Timestamp` | Data și ora anunțului proactiv |
@@ -150,10 +126,10 @@ Poți crea toate tab-urile automat rulând funcția `setupSheets()` din `Code.gs
 ## Mod opțional Zero-AI (Google Form)
 Conectează un Google Form la același Spreadsheet cu următoarele câmpuri exacte:
 1. `Nume / Apartament` (Text scurt)
-2. `Tip acțiune` (Listă: `Hranire confirmata`, `Donatie Revolut`, `Cumparatura hrana`, `Vizita vet`, `Tratament vet`, `Actualizare stoc`)
-3. `Tip hrană / Detalii` (Text scurt: ex. `Plicuri`, `Bobite_Kg`, motiv vet)
-4. `Cantitate / Sumă RON` (Număr)
-5. `Sursa plății` (Listă: `Din_Casa`, `Bani_Proprii`, `Buget_Bloc`)
-6. `Telefon / ID` (Text scurt, opțional — necesar doar pentru validarea `id_autorizat_pusculita`)
+2. `Tip acțiune` (Listă: `Hranire confirmata`, `Cumparatura hrana`, `Vizita vet`, `Tratament vet`, `Actualizare stoc`)
+3. `Tip hrană / Detalii` (Text scurt: ex. `Plicuri`, `Bobite_Kg`, `Pateu`, motiv vet)
+4. `Cantitate` (Număr)
+5. `Sursa hrănă` (Listă: `Bani_Proprii`, `Din_Casa`)
+6. `Telefon / ID` (Text scurt, opțional — salvat mascat cu hash `usr_xxxxxxxx`)
 
 Instalează un trigger `On form submit` -> funcția `onFormSubmit` din `Code.gs`.

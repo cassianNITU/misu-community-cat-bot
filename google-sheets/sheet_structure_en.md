@@ -16,10 +16,6 @@ You can auto-create every tab with headers and default rows by running `setupShe
 | `Max_Sentences_Per_Reply` | `2` | Maximum sentences per bot reply |
 | `Context_Grup_Scurt` | `TRUE` | Compact group context to minimize token usage |
 | `Frecventa_Barfa_Grup_1la1` | `3` | 1 playful cat remark every N group replies |
-| `Revolut_Link` | `https://revolut.me/exemplu` | Revolut donation link |
-| `Titular_Revolut` | `Ion Popescu (Ap. 12)` | Revolut account holder name |
-| `ID_Autorizat_Pusculita` | `40700000000` | Normalized phone/ID authorized to deduct from the piggy bank |
-| `Nota_Donatie` | `Donație voluntară pentru hrana și îngrijirea veterinară a lui Mișu. Pentru acces în Group Pocket-ul Revolut, cere invitație pe grup!` | Donation note shown on donation requests |
 | `Link_Sheet_Public` | `https://docs.google.com/spreadsheets/d/ID_FISIER_MISU/edit?usp=sharing` | Public Viewer Spreadsheet link |
 | `Link_Ghid_Vecini` | `https://github.com/cassianNITU/misu-community-cat-bot/blob/main/GHID_VECINI.md` | Neighbor guide URL (returned by `Misu ghid` / `guide`) |
 | `Fereastra_Anti_Duplicat_Min` | `15` | Anti-duplicate feeding window in minutes |
@@ -41,10 +37,9 @@ You can auto-create every tab with headers and default rows by running `setupShe
 | `Cooldown_Poze_Min` | `10` | Cooldown in minutes between unmentioned photo comments |
 | `Retentie_Jurnal_Zile` | `60` | Retention days for `Jurnal_Hranire` and `Jurnal_Proactiv` |
 | `Sterge_Neconfirmate_Zile` | `7` | Days before deleting unconfirmed log rows |
-| `Pastreaza_Istoric_Financiar` | `TRUE` | Always preserve `Donatii_Bani` |
 | `Pastreaza_Istoric_Medical` | `TRUE` | Always preserve `Vizite_Vet` and `Tratamente_Vet` |
 
-> **Public Sheet Privacy:** Sensitive keys (`Revolut_Link`, `Titular_Revolut`, `ID_Autorizat_Pusculita`) can be stored privately in **Apps Script → Project Settings → Script Properties** (`REVOLUT_LINK`, `TITULAR_REVOLUT`, `ID_AUTORIZAT_PUSCULITA`), keeping `[Privat — Script Properties]` in the public `Config` tab (automated via `migrateSensitiveConfigToProperties()`). Additionally, neighbor phone numbers (`User_ID`) logged to `Jurnal_Hranire`, `Donatii_Bani`, and `Limite_Zi` are automatically pseudonymized (`usr_xxxxxxxx`).
+> **Public Sheet Privacy:** Neighbor phone numbers (`User_ID`) logged to `Jurnal_Hranire` and `Limite_Zi` are automatically pseudonymized (`usr_xxxxxxxx`). Financial pooling is managed privately inside the **Revolut Group Pocket** rather than Google Sheets.
 
 ---
 
@@ -56,7 +51,7 @@ You can auto-create every tab with headers and default rows by running `setupShe
 | `Nume_Vecin` | Text | Display name |
 | `Tip_Hrana` | Text | `Plicuri`, `Bobite_Kg`, `Pateu`, `Conserva`, `Apa`, `Altceva` |
 | `Cantitate` | Number | Reported quantity |
-| `Sursa_Hrana` | Text | `Bani_Proprii` (brought from home, default), `Din_Casa` (shared stock), `Buget_Bloc` (Mișu's piggy bank) |
+| `Sursa_Hrana` | Text | `Bani_Proprii` (brought from home, default), `Din_Casa` (shared stock) |
 | `Confirmat` | Boolean (`TRUE`/`FALSE`) | `TRUE` only for confirmed feedings |
 | `Sursa_Canal` | Text | `Group`, `Private`, `GoogleForm` |
 | `Observatii` | Text | Short notes |
@@ -75,26 +70,7 @@ You can auto-create every tab with headers and default rows by running `setupShe
 
 ---
 
-## 4. `Donatii_Bani` Tab
-> **Safety Guard:** Protected by `curataDateNerelevante()` and never auto-purged.
-
-| Column | Type | Description |
-|---|---|---|
-| `Timestamp` | Date/Time | Transaction timestamp |
-| `User_ID` | Text | Normalized phone/ID |
-| `Nume_Vecin` | Text | Person name |
-| `Tip_Miscare` | Text | `Donatie`, `Cheltuiala_Hrana`, `Cheltuiala_Buget_Bloc`, `Cheltuiala_Vet`, `Achizitie_Bani_Proprii` |
-| `Suma_RON` | Number | Positive for donations, negative only for authorized `Buget_Bloc`, `0` for `Bani_Proprii` |
-| `Sursa_Plata` | Text | `Revolut`, `Buget_Bloc`, `Bani_Proprii` |
-| `Autorizat_Pusculita` | Boolean | Computed deterministically against `id_autorizat_pusculita` |
-| `Confirmat` | Boolean | `TRUE` for confirmed entries |
-| `Descriere` | Text | Short description |
-
-*Tip:* Add `=SUMIFS(E2:E, H2:H, TRUE)` in a summary cell (e.g. `K2`) to display live piggy bank balance.
-
----
-
-## 5. `Vizite_Vet` Tab
+## 4. `Vizite_Vet` Tab
 > **Safety Guard:** Protected by `curataDateNerelevante()` and never auto-purged.
 
 | Column | Description |
@@ -111,7 +87,7 @@ You can auto-create every tab with headers and default rows by running `setupShe
 
 ---
 
-## 6. `Tratamente_Vet` Tab
+## 5. `Tratamente_Vet` Tab
 | Column | Description |
 |---|---|
 | `ID_Tratament` | Unique ID (`TR-yyyyMMdd-HHmmss`) |
@@ -126,7 +102,7 @@ You can auto-create every tab with headers and default rows by running `setupShe
 
 ---
 
-## 7. `Limite_Zi` Tab
+## 6. `Limite_Zi` Tab
 | Column | Description |
 |---|---|
 | `Data` | Date (`yyyy-MM-dd`) |
@@ -137,7 +113,7 @@ You can auto-create every tab with headers and default rows by running `setupShe
 
 ---
 
-## 8. `Jurnal_Proactiv` Tab
+## 7. `Jurnal_Proactiv` Tab
 | Column | Description |
 |---|---|
 | `Timestamp` | Proactive post timestamp |
@@ -150,10 +126,10 @@ You can auto-create every tab with headers and default rows by running `setupShe
 ## Optional Zero-AI Mode (Google Form)
 Link a Google Form to the same Spreadsheet with these exact questions:
 1. `Name / Apartment` (Short answer)
-2. `Action type` (Dropdown: `Confirmed feeding`, `Revolut donation`, `Food purchase`, `Vet visit`, `Vet treatment`, `Stock update`)
-3. `Food type / Details` (Short answer: e.g. `Plicuri`, `Bobite_Kg`, vet reason)
-4. `Quantity / Amount RON` (Number)
-5. `Payment source` (Dropdown: `Din_Casa`, `Bani_Proprii`, `Buget_Bloc`)
-6. `Phone / ID` (Short answer, optional — used to validate `id_autorizat_pusculita`)
+2. `Action type` (Dropdown: `Confirmed feeding`, `Food purchase`, `Vet visit`, `Vet treatment`, `Stock update`)
+3. `Food type / Details` (Short answer: e.g. `Plicuri`, `Bobite_Kg`, `Pateu`, vet reason)
+4. `Quantity` (Number)
+5. `Food source` (Dropdown: `Bani_Proprii`, `Din_Casa`)
+6. `Phone / ID` (Short answer, optional — stored pseudonymized as `usr_xxxxxxxx`)
 
 Add an installable `On form submit` trigger pointing to `onFormSubmit` in `Code.gs`.
