@@ -210,12 +210,10 @@ function doPost(e) {
     const recentHistory = getRecentChatHistory_(incoming.chatId, incoming.isGroup, cfg);
     const aiResult = callGemini_(apiKey, text, incoming, cfg, stateSnapshot, esteAutorizatPusculita, lang, recentHistory);
 
-    // 6) Execute sheet actions under LockService and enforce business rules
+    // 6) Execute sheet actions under LockService and enforce adaptive business constraints
     const aiIntent = stripDiacritics_(String(aiResult.intent || 'CHAT')).toUpperCase();
     const finalReply = executeActionAndBuildReply_(ss, cfg, incoming, aiResult, esteAutorizatPusculita, lang);
-    const boundedReply = (aiIntent === 'GHID' || aiIntent === 'AJUTOR')
-      ? finalReply
-      : enforceReplyConstraints_(finalReply, cfg, incoming.isGroup, lang);
+    const boundedReply = enforceReplyConstraints_(finalReply, cfg, incoming.isGroup, lang, aiIntent);
 
     appendChatHistory_(incoming.chatId, text, boundedReply, incoming.isGroup, cfg);
     maybeSendReply_(incoming, boundedReply);
@@ -641,8 +639,8 @@ function callGemini_(apiKey, userText, incoming, cfg, snapshot, esteAutorizat, l
     encodeURIComponent(model) + ':generateContent';
 
   const systemPrompt = buildCompactSystemPrompt_(cfg, snapshot, incoming, esteAutorizat, lang);
-  // Reserve headroom for JSON wrapper tokens alongside max_tokeni_raspuns
-  const maxTokens = Math.max(toNumber_(cfg.max_tokeni_raspuns, 160) + 140, 260);
+  // Reserve headroom for JSON wrapper tokens and detailed multi-sentence responses
+  const maxTokens = Math.max(toNumber_(cfg.max_tokeni_raspuns, 160) + 220, 360);
 
   const contents = [];
   if (Array.isArray(recentHistory) && recentHistory.length > 0) {
@@ -748,11 +746,12 @@ function buildCompactSystemPrompt_(cfg, snapshot, incoming, esteAutorizat, lang)
     ? 'Group mode: extra concise, practical.' + (gossipMode ? ' Include 1 tiny playful cat remark.' : '')
     : 'Private mode (' + cfg.private_chat_style + '): warm, brief, slightly humorous.';
 
+  const baseMax = Math.max(toNumber_(cfg.max_sentences_per_reply, 2), 1);
   return [
     'You are "misu" (Mișu), a friendly community cat cared for by neighbors in an apartment building.',
     lang === 'en'
-      ? 'Reply ONLY in English, max ' + toNumber_(cfg.max_sentences_per_reply, 2) + ' sentences.'
-      : 'Reply ONLY in natural Romanian WITH proper Romanian diacritics (ă, â, î, ș, ț) in every word, max ' + toNumber_(cfg.max_sentences_per_reply, 2) + ' sentences, even if the user wrote without diacritics.',
+      ? 'Reply ONLY in English: keep simple chat/confirmations to 1-' + baseMax + ' sentences, and use 3-5 sentences when full details are needed (STATUS report, VIZITA_VET, TRATAMENT_VET, DONATIE, CUMPARATURA).'
+      : 'Reply ONLY in natural Romanian WITH proper Romanian diacritics (ă, â, î, ș, ț) in every word, even if user wrote without diacritics: keep simple chat/confirmations to 1-' + baseMax + ' sentences, and use 3-5 sentences when full details are needed (STATUS report, VIZITA_VET, TRATAMENT_VET, DONATIE, CUMPARATURA).',
     'Understand colloquial Romanian, diminutives, slang, and typos with or without diacritics: mancare/hrana/papa/papica, bobite/bobitze/boabe, conserva/pateu/plic, sominic/somnic/doarme, vet/vetrinar/veterinar/doctor.',
     styleNote,
     'Return ONLY compact single-line valid JSON (omit null/empty/unused fields) with keys:',
@@ -1755,7 +1754,32 @@ function shouldAddGossip_(isGroup, cfg) {
   return count % freq === 0;
 }
 
-function enforceReplyConstraints_(text, cfg, isGroup, lang) {
+function getAdaptiveReplyBudget_(cfg, intent, isGroup) {
+  const baseMax = Math.max(toNumber_(cfg.max_sentences_per_reply, 2), 1);
+  const normIntent = stripDiacritics_(String(intent || 'CHAT')).toUpperCase();
+
+  if (normIntent === 'GHID' || normIntent === 'AJUTOR' || normIntent === 'GUIDE' || normIntent === 'HELP') {
+    return { maxSentences: 20, maxProseChars: 2000 };
+  }
+  if (normIntent === 'STATUS') {
+    return { maxSentences: Math.max(baseMax, 5), maxProseChars: 550 };
+  }
+  if (
+    normIntent === 'DONATIE' ||
+    normIntent === 'CONFIRMARE_DONATIE' ||
+    normIntent === 'VIZITA_VET' ||
+    normIntent === 'TRATAMENT_VET' ||
+    normIntent === 'CUMPARATURA'
+  ) {
+    return { maxSentences: Math.max(baseMax, 4), maxProseChars: 500 };
+  }
+  if (!isGroup) {
+    return { maxSentences: baseMax + 1, maxProseChars: 420 };
+  }
+  return { maxSentences: baseMax, maxProseChars: 360 };
+}
+
+function enforceReplyConstraints_(text, cfg, isGroup, lang, intent) {
   let clean = String(text || '')
     .replace(/\r\n/g, '\n')
     .replace(/[ \t]+/g, ' ')
@@ -1766,7 +1790,8 @@ function enforceReplyConstraints_(text, cfg, isGroup, lang) {
   if (lang === 'ro') {
     clean = ensureRomanianDiacritics_(clean);
   }
-  const maxSentences = Math.max(toNumber_(cfg.max_sentences_per_reply, 2), 1);
+  const budget = getAdaptiveReplyBudget_(cfg, intent, isGroup);
+  const maxSentences = budget.maxSentences;
 
   // Protect URLs, bare domains/filenames (revolut.me/..., GHID_VECINI.md), decimals, ellipses, and abbreviations
   const placeholders = [];
@@ -1799,16 +1824,18 @@ function enforceReplyConstraints_(text, cfg, isGroup, lang) {
   // Apply short group char cap without ever slicing through a URL
   if (isGroup && toBool_(cfg.context_grup_scurt, true)) {
     const proseOnlyLen = clean.replace(/https?:\/\/\S+/g, '').length;
-    if (proseOnlyLen > 360) {
+    const maxProse = budget.maxProseChars;
+    if (proseOnlyLen > maxProse) {
       const urlKeep = [];
       let noUrls = clean.replace(/https?:\/\/\S+/g, function(u) {
         const k = '__URL_' + urlKeep.length + '__';
         urlKeep.push(u);
         return k;
       });
-      if (noUrls.length > 380) {
-        const cutAt = noUrls.lastIndexOf(' ', 377);
-        noUrls = noUrls.slice(0, cutAt > 200 ? cutAt : 377) + '...';
+      if (noUrls.length > maxProse + 20) {
+        const limitIdx = maxProse + 17;
+        const cutAt = noUrls.lastIndexOf(' ', limitIdx);
+        noUrls = noUrls.slice(0, cutAt > Math.floor(maxProse * 0.6) ? cutAt : limitIdx) + '...';
       }
       clean = noUrls.replace(/__URL_(\d+)__/g, function(_, idx) {
         return urlKeep[Number(idx)] || '';

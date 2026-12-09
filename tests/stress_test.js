@@ -779,8 +779,34 @@ runTest('17. Sentence truncation improvements: ellipses, bare links, newlines & 
   assert(lowFeedRes.reply.includes('Atenție stoc mic: Plicuri: 3'), 'Low stock warning must survive 2-sentence truncation: ' + lowFeedRes.reply);
 });
 
+runTest('18. Adaptive sentence budget: CHAT stays concise (2 on group / 3 private) while STATUS/VET/DONATIE allow 4-5', () => {
+  const env = createGasEnv();
+  env.ctx.setupSheets();
+
+  const fourSentences = 'Prima propoziție. A doua propoziție. A treia propoziție. A patra propoziție.';
+
+  // Group CHAT -> capped at 2 sentences
+  env.setGeminiResponder(() => ({ intent: 'CHAT', actiune_confirmata: false, reply: fourSentences }));
+  const chatGroup = env.post({ text: 'Mișu, ce mai zici?', senderId: '0755555551', isGroup: true });
+  assert(chatGroup.reply.includes('A doua') && !chatGroup.reply.includes('A treia'), 'Group CHAT must cap at 2: ' + chatGroup.reply);
+
+  // Private CHAT -> allows 3 sentences (base + 1)
+  const chatPriv = env.post({ text: 'Mișu, ce mai zici?', senderId: '0755555551', isGroup: false });
+  assert(chatPriv.reply.includes('A treia') && !chatPriv.reply.includes('A patra'), 'Private CHAT should allow 3: ' + chatPriv.reply);
+
+  // Group STATUS -> allows up to 5 sentences
+  env.setGeminiResponder(() => ({ intent: 'STATUS', actiune_confirmata: false, reply: fourSentences }));
+  const statusGroup = env.post({ text: 'Mișu, dă-ne situația completă', senderId: '0755555551', isGroup: true });
+  assert(statusGroup.reply.includes('A patra'), 'Group STATUS must preserve all 4 sentences: ' + statusGroup.reply);
+
+  // Group VIZITA_VET -> allows up to 4 sentences
+  env.setGeminiResponder(() => ({ intent: 'VIZITA_VET', actiune_confirmata: false, reply: fourSentences }));
+  const vetGroup = env.post({ text: 'Mișu, detalii despre veterinar', senderId: '0755555551', isGroup: true });
+  assert(vetGroup.reply.includes('A patra'), 'Group VIZITA_VET must preserve all 4 sentences: ' + vetGroup.reply);
+});
+
 if (failures.length > 0) {
   console.error('\nTOTAL FAILURES:', failures.length);
   process.exit(1);
 }
-console.log('\nALL 16 STRESS TEST SUITES PASSED!');
+console.log('\nALL 18 STRESS TEST SUITES PASSED!');
