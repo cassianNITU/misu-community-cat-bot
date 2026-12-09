@@ -74,3 +74,19 @@ Follow these steps to deploy **misu** in under 15 minutes with minimal or zero r
 ## 6. Optional: `clasp` CLI Deploy & Local Tests
 - Copy [`.clasp.json.example`](.clasp.json.example) to `.clasp.json`, set your `scriptId`, and run `clasp push` ([`.claspignore`](.claspignore) excludes non-GAS docs/tests).
 - Run the local stress test suite (Node.js 18+): `node tests/stress_test.js`.
+
+---
+
+## 7. Optional: Revolut Push-Notification Auto-Sync (0 tokens)
+The Web App accepts Revolut push notifications forwarded directly from the treasurer's phone, strictly guarded by `WEBHOOK_SECRET`:
+- **Safety Filter:** automatically ignores unrelated personal purchases and only logs notifications matching `Mișu`, `Pocket`, pet shops (`Animax`, `Zooplus`, `PetMart`, `MaxiPet`), or vet care (`vet`, `clinic`, `cabinet`).
+- **Endpoint:** `POST <WEB_APP_URL>?secret=<WEBHOOK_SECRET>`
+- **JSON Body:**
+  ```json
+  {
+    "source": "revolut_notification",
+    "revolutNotification": "<Revolut notification text>"
+  }
+  ```
+- **Android (MacroDroid):** Trigger **Notification Received** (`Revolut`) → Action **HTTP Request (`POST`)** with the URL above and JSON body (`Content-Type: application/json`).
+- **iPhone (Apple Shortcuts):** *Automation → Transaction* → Action **Get Contents of URL** (`Method: POST`, `Request Body: JSON` with `source` and `revolutNotification`, optionally adding `"force": true` when filtered in the shortcut).

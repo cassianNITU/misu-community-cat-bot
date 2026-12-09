@@ -974,8 +974,72 @@ runTest('21. Revolut Group Pocket invite requests: guided reply, masked log, Mai
   assert(env.ss.getSheetByName('Jurnal_Proactiv').getDataRange().getValues().length === 2, 'Duplicate request must not spam Jurnal_Proactiv');
 });
 
+runTest('22. Revolut notification auto-sync: WEBHOOK_SECRET guard, cat filter, comma decimals, & dedupe', () => {
+  // Without WEBHOOK_SECRET configured -> rejected for security
+  const noSecEnv = createGasEnv();
+  noSecEnv.ctx.setupSheets();
+  const rej = noSecEnv.post({
+    source: 'revolut_notification',
+    revolutNotification: 'Elena added 50 RON to Mișu'
+  });
+  assert(rej.ok === false && rej.reason === 'revolut_sync_requires_webhook_secret', 'Must require WEBHOOK_SECRET');
+
+  // With WEBHOOK_SECRET configured
+  const env = createGasEnv({ props: { WEBHOOK_SECRET: 'rev-sec' } });
+  env.ctx.setupSheets();
+  const initialGemini = env.geminiCallCount();
+
+  // Personal grocery payment -> safely ignored!
+  const grocery = env.post({
+    source: 'revolut_notification',
+    revolutNotification: 'Ai plătit 22,50 RON la Mega Image'
+  }, { secret: 'rev-sec' });
+  assert(grocery.ignored === true && grocery.reason === 'revolut_not_cat_related', 'Non-cat expense must be ignored: ' + JSON.stringify(grocery));
+  assert(env.ctx.getPiggyBankBalance_(env.ss) === 0, 'Grocery payment must not alter piggy bank');
+
+  // Unauthorized explicit senderId -> rejected!
+  const badSender = env.post({
+    source: 'revolut_notification',
+    senderId: '0799999999',
+    revolutNotification: 'Ai plătit 10 RON la Animax'
+  }, { secret: 'rev-sec' });
+  assert(badSender.ok === false && badSender.reason === 'unauthorized_treasurer', 'Wrong explicit senderId must be rejected');
+
+  // Group Pocket incoming deposit (+65.50 RON)
+  const dep = env.post({
+    source: 'revolut_notification',
+    revolutNotification: 'Elena added 65,50 RON to Mișu',
+    counterparty: 'Elena'
+  }, { secret: 'rev-sec' });
+  assert(dep.ok === true && dep.suma_ron === 65.5 && dep.sold_ron === 65.5 && dep.tokensUsed === 0, 'Deposit must credit 65.5 RON at 0 tokens: ' + JSON.stringify(dep));
+
+  // Duplicate notification within 2 minutes -> deduped!
+  const depDup = env.post({
+    source: 'revolut_notification',
+    revolutNotification: 'Elena added 65,50 RON to Mișu',
+    counterparty: 'Elena'
+  }, { secret: 'rev-sec' });
+  assert(depDup.ignored === true && depDup.reason === 'duplicate_revolut_notification', 'Duplicate Revolut notification must be deduped');
+  assert(env.ctx.getPiggyBankBalance_(env.ss) === 65.5, 'Duplicate must not double-credit balance');
+
+  // Outgoing pet-shop purchase (-45.50 RON)
+  const petBuy = env.post({
+    source: 'revolut_notification',
+    revolutNotification: 'Ai plătit 45,50 RON la Animax'
+  }, { secret: 'rev-sec' });
+  assert(petBuy.ok === true && petBuy.suma_ron === -45.5 && petBuy.sold_ron === 20, 'Animax spend must deduct 45.5 -> balance 20 RON');
+
+  // Outgoing vet clinic purchase (-15 RON)
+  const vetBuy = env.post({
+    source: 'revolut_notification',
+    revolutNotification: 'Paid 15 RON at VetPlus clinic'
+  }, { secret: 'rev-sec' });
+  assert(vetBuy.ok === true && vetBuy.suma_ron === -15 && vetBuy.sold_ron === 5, 'Vet spend must deduct 15 -> balance 5 RON');
+  assert(env.geminiCallCount() === initialGemini, 'Revolut auto-sync must consume 0 Gemini tokens');
+});
+
 if (failures.length > 0) {
   console.error('\nTOTAL FAILURES:', failures.length);
   process.exit(1);
 }
-console.log('\nALL 21 STRESS TEST SUITES PASSED!');
+console.log('\nALL 22 STRESS TEST SUITES PASSED!');

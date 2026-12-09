@@ -138,6 +138,11 @@ function doPost(e) {
       }
     }
 
+    // 0.5) Direct Revolut push-notification auto-sync (iOS Shortcuts / Android MacroDroid, 0 tokens)
+    if (isRevolutSyncPayload_(raw)) {
+      return jsonResponse_(handleRevolutNotificationSync_(raw, Boolean(webhookSecret)));
+    }
+
     const incoming = extractIncomingMessage_(raw);
     const hasImage = Boolean(incoming && incoming.imageBase64);
     if (!incoming || (!incoming.text && !hasImage) || incoming.fromMe) {
@@ -2083,6 +2088,160 @@ function extractIncomingMessage_(raw) {
 function maybeSendReply_(incoming, text) {
   if (!text || !incoming || !incoming.chatId || incoming.syncReply) return false;
   return sendExternalMessage_(incoming.chatId, text);
+}
+
+function isRevolutSyncPayload_(raw) {
+  if (!raw || typeof raw !== 'object') return false;
+  const src = String(raw.source || raw.type || '').toLowerCase();
+  return (
+    src === 'revolut_notification' ||
+    src === 'revolut_sync' ||
+    src === 'revolut_pocket' ||
+    raw.revolutNotification !== undefined
+  );
+}
+
+function parseRevolutAmount_(val) {
+  if (typeof val === 'number') return isNaN(val) ? 0 : val;
+  let s = String(val || '').trim().replace(/\s+/g, '');
+  if (!s) return 0;
+  const lastComma = s.lastIndexOf(',');
+  const lastDot = s.lastIndexOf('.');
+  if (lastComma !== -1 && lastDot !== -1) {
+    if (lastComma > lastDot) {
+      s = s.replace(/\./g, '').replace(',', '.');
+    } else {
+      s = s.replace(/,/g, '');
+    }
+  } else if (lastComma !== -1) {
+    const decimals = s.length - lastComma - 1;
+    s = decimals === 3 ? s.replace(/,/g, '') : s.replace(',', '.');
+  }
+  const n = Number(s.replace(/[^0-9.-]/g, ''));
+  return isNaN(n) ? 0 : n;
+}
+
+function extractRevolutAmountFromText_(text) {
+  const s = String(text || '');
+  const m1 = s.match(/([0-9][0-9.,]*)\s*(?:RON|lei)\b/i);
+  if (m1) return Math.abs(parseRevolutAmount_(m1[1]));
+  const m2 = s.match(/\b(?:RON|lei)\s*([0-9][0-9.,]*)/i);
+  if (m2) return Math.abs(parseRevolutAmount_(m2[1]));
+  return 0;
+}
+
+function handleRevolutNotificationSync_(raw, hasWebhookSecret) {
+  if (!hasWebhookSecret) {
+    return { ok: false, ignored: true, reason: 'revolut_sync_requires_webhook_secret', tokensUsed: 0 };
+  }
+
+  const ss = getSpreadsheet_();
+  const cfg = loadConfig_(ss);
+  const providedSender = String(raw.senderId || raw.phone || '').trim();
+  if (providedSender && !isAuthorizedTreasurer_(providedSender, cfg.id_autorizat_pusculita)) {
+    return { ok: false, ignored: true, reason: 'unauthorized_treasurer', tokensUsed: 0 };
+  }
+
+  const rawText = String(raw.revolutNotification || raw.notificationText || raw.text || raw.message || '').trim();
+  const title = String(raw.title || raw.pocketName || '').trim();
+  const counterparty = String(raw.counterparty || raw.merchant || '').trim();
+  const combined = stripDiacritics_((title + ' ' + rawText + ' ' + counterparty).toLowerCase());
+
+  const isCatRelated =
+    Boolean(raw.force || raw.pocketOnly) ||
+    /(\bmisu\b|\bmishu\b|\bpocket\b|\bpusculit|\bpet|\banimax\b|\bzooplus\b|\bmaxipet\b|\bvet|\bclinic|\bcabinet\b|\bhrana\b|\bplic|\bbobit|\bpisic|\bmotan)/.test(combined);
+  if (!isCatRelated) {
+    return { ok: true, ignored: true, reason: 'revolut_not_cat_related', tokensUsed: 0 };
+  }
+
+  const amount =
+    raw.amount !== undefined && raw.amount !== ''
+      ? Math.abs(parseRevolutAmount_(raw.amount))
+      : extractRevolutAmountFromText_(rawText || title);
+  if (!amount || amount <= 0) {
+    return { ok: false, ignored: true, reason: 'revolut_missing_amount', tokensUsed: 0 };
+  }
+
+  let direction = '';
+  const dirRaw = String(raw.direction || '').toLowerCase().trim();
+  if (dirRaw === 'in' || dirRaw === 'credit' || dirRaw === 'deposit' || dirRaw === 'donation' || dirRaw === 'income') {
+    direction = 'in';
+  } else if (dirRaw === 'out' || dirRaw === 'debit' || dirRaw === 'expense' || dirRaw === 'spent' || dirRaw === 'withdrawal') {
+    direction = 'out';
+  } else if (/(\bai platit\b|\bai cheltuit\b|\bai retras\b|\bai scos\b|\bpaid\b|\bspent\b|\bwithdrew\b|\bwithdrawn\b|\bpurchase\b|\bdebited\b|\bplata\b)/.test(combined) || /^\s*-/.test(rawText)) {
+    direction = 'out';
+  } else if (/(\bti-a trimis\b|\bai primit\b|\badded\b|\badaugat\b|\breceived\b|\bcredited\b|\bdeposited\b|\bcontributed\b|\bprimit\b)/.test(combined) || /^\s*\+/.test(rawText)) {
+    direction = 'in';
+  } else {
+    return { ok: false, ignored: true, reason: 'revolut_unknown_direction', tokensUsed: 0 };
+  }
+
+  const dedupRaw = direction + '|' + amount.toFixed(2) + '|' + combined.slice(0, 100);
+  const dedupKey = 'rev_sync_' + maskUserId_(dedupRaw);
+  const cache = CacheService.getScriptCache();
+  if (cache.get(dedupKey)) {
+    return { ok: true, ignored: true, reason: 'duplicate_revolut_notification', tokensUsed: 0 };
+  }
+  cache.put(dedupKey, '1', 120);
+
+  const treasurerRawId = providedSender || String(cfg.id_autorizat_pusculita || '').split(',')[0].trim();
+  const isVet = /(\bvet|\bclinic|\bcabinet\b)/.test(combined);
+  const signedAmount = direction === 'in' ? Math.round(amount * 100) / 100 : -Math.round(amount * 100) / 100;
+  const summaryText = (rawText || title || counterparty || 'Revolut sync').slice(0, 110);
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  let balance = 0;
+  try {
+    if (direction === 'in') {
+      logDonationEntry_(ss, {
+        senderId: treasurerRawId,
+        senderName: counterparty || 'Revolut Group Pocket',
+        tipMiscare: 'Donatie',
+        sumaRon: signedAmount,
+        sursaPlata: 'Revolut',
+        autorizat: true,
+        confirmat: true,
+        descriere: '[Revolut Auto] ' + summaryText
+      });
+    } else {
+      logDonationEntry_(ss, {
+        senderId: treasurerRawId,
+        senderName: cfg.titular_revolut || 'Trezorier',
+        tipMiscare: isVet ? 'Cheltuiala_Vet' : 'Cheltuiala_Hrana',
+        sumaRon: signedAmount,
+        sursaPlata: 'Buget_Bloc',
+        autorizat: true,
+        confirmat: true,
+        descriere: '[Revolut Auto] ' + summaryText
+      });
+    }
+    balance = getPiggyBankBalance_(ss);
+  } finally {
+    lock.releaseLock();
+  }
+
+  const replyText =
+    direction === 'in'
+      ? `✅ [Revolut Auto] +${amount} RON înregistrat în pușculiță. Sold curent: ${balance} RON.`
+      : `✅ [Revolut Auto] -${amount} RON (${isVet ? 'Vet' : 'Hrană'}) scăzut din Buget_Bloc. Sold curent: ${balance} RON.`;
+
+  if (raw.notifyGroup === true) {
+    const groupId = getProp_('GROUP_CHAT_ID', '');
+    if (groupId) {
+      sendExternalMessage_(groupId, replyText);
+    }
+  }
+
+  return {
+    ok: true,
+    intent: 'REVOLUT_SYNC',
+    direction: direction,
+    suma_ron: signedAmount,
+    sold_ron: balance,
+    tokensUsed: 0,
+    reply: replyText
+  };
 }
 
 /**

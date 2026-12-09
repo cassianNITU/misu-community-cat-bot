@@ -74,3 +74,19 @@ Acest ghid explică pas cu pas cum pui în funcțiune botul **misu** în mai pu�
 ## 6. Opțional: Deploy cu `clasp` și Teste Locale
 - Copiază [`.clasp.json.example`](.clasp.json.example) în `.clasp.json`, completează `scriptId` și rulează `clasp push` (fișierele ne-GAS sunt excluse de [`.claspignore`](.claspignore)).
 - Rulează suita locală de teste (cu Node.js 18+): `node tests/stress_test.js`.
+
+---
+
+## 7. Opțional: Auto-sync din notificările Revolut (0 tokeni)
+Botul acceptă notificări Revolut trimise direct de pe telefonul trezorierului (fără a scrie pe WhatsApp), protejate obligatoriu prin `WEBHOOK_SECRET`:
+- **Filtrare de siguranță:** ignoră automat cumpărăturile personale obișnuite și loghează doar notificările care menționează `Mișu`, `Pocket`, pet-shop (`Animax`, `Zooplus`, `PetMart`, `MaxiPet`) sau veterinar (`vet`, `clinică`, `cabinet`).
+- **Endpoint:** `POST <WEB_APP_URL>?secret=<WEBHOOK_SECRET>`
+- **Body JSON:**
+  ```json
+  {
+    "source": "revolut_notification",
+    "revolutNotification": "<textul notificării Revolut>"
+  }
+  ```
+- **Pe Android (MacroDroid):** Trigger **Notification Received** (aplicația `Revolut`, opțional filtrat pe text `Mișu` / `Animax` / `Vet`) → Action **HTTP Request (`POST`)** cu URL-ul și JSON-ul de mai sus (`Content-Type: application/json`).
+- **Pe iPhone (Apple Shortcuts):** *Automation → Transaction* (Revolut / card) sau *Notification* → Action **Get Contents of URL** (`Method: POST`, `Request Body: JSON` cu `source` și `revolutNotification` + `"force": true` dacă filtrezi manual din Shortcut).
