@@ -1451,8 +1451,15 @@ function isHelpRequest_(text, variants) {
     const escaped = v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     norm = norm.replace(new RegExp('(?:^|\\s)@?' + escaped + '(?=$|[\\s,.:;!?])', 'g'), ' ');
   }
-  norm = norm.replace(/^\/+/, '').replace(/[,.:;!?()[\]"'🐾]+/g, ' ').replace(/\s+/g, ' ').trim();
-  return /^(ajutor|comenzi|meniu|help|menu|info|start|ce stii( sa faci)?|ce poti( sa)? fac[ei]|ce face( botul)?|cum te folosesc|cum functionez[ia])$/.test(norm);
+  norm = norm
+    .replace(/^\/+/, '')
+    .replace(/[-,.:;!?()[\]"'🐾]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  norm = norm
+    .replace(/^(?:(?:te rog|hey|hei|salut|buna)\s+)*(?:(?:spune|sune|zi|arata)\s+(?:mi|ne)\s+)?(?:(?:te rog)\s+)*/, '')
+    .trim();
+  return /^(ajutor|comenzi|meniu|help|menu|info|start|ce stii?( sa faci)?|ce poti( sa)? fac[ei]|ce (stie|face)( botul| el)?( sa faca)?|cum te folosesc|cum functionez[ia])$/.test(norm);
 }
 
 function buildHelpReply_(cfg, lang) {

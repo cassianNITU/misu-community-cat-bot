@@ -688,6 +688,8 @@ runTest('15. 0-token HELP shortcut (misu ajutor / comenzi / ce stii sa faci)', (
     { text: 'Misu, ajutor!', isGroup: true },
     { text: '@mishu comenzi', isGroup: true },
     { text: 'Mișu ce știi să faci?', isGroup: true },
+    { text: 'Misu sune-ne ce sti sa faci', isGroup: true },
+    { text: 'Mișu spune-mi te rog ce poți face', isGroup: true },
     { text: 'meniu misu', isGroup: true },
     { text: '/help', isGroup: false }
   ];
