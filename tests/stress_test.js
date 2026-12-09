@@ -319,7 +319,7 @@ runTest('1. setupSheets initializes 7 tabs idempotently (no Donatii_Bani)', () =
   assert(env.ss.getSheetByName('Donatii_Bani') === null, 'Donatii_Bani tab must not be created');
   assert(env.ss.getSheetByName('Stoc_Hrana').getLastRow() === 3, 'Stoc_Hrana should have header + 2 rows');
   assert(env.ss.getSheetByName('Jurnal_Hranire').getRange(1, 6, 1, 1).getValues()[0][0] === 'Sursa_Hrana', 'Jurnal_Hranire col 6 header must be Sursa_Hrana');
-  assert(env.ss.getSheetByName('Config').getLastRow() === 31, 'Config should have header + 30 keys, got ' + env.ss.getSheetByName('Config').getLastRow());
+  assert(env.ss.getSheetByName('Config').getLastRow() === 32, 'Config should have header + 31 keys, got ' + env.ss.getSheetByName('Config').getLastRow());
 });
 
 runTest('2. 0-token group noise flood (500 messages without mention -> 0 Gemini calls)', () => {
@@ -690,7 +690,7 @@ runTest('15. 0-token HELP shortcut (misu ajutor / comenzi / ce stii sa faci)', (
   for (const q of helpQueries) {
     const r = env.post({ text: q.text, senderId: '0788888881', isGroup: q.isGroup });
     assert(r.ok === true && r.intent === 'HELP' && r.tokensUsed === 0, 'Help shortcut should use 0 tokens for: ' + q.text);
-    assert(r.reply.includes('Revolut Group Pocket:') && r.reply.includes('@revtag') && r.reply.includes('Tabel transparent live:'), 'Help menu must include Group Pocket @revtag info and Sheet link');
+    assert(r.reply.includes('Revolut Group Pocket:') && r.reply.includes('@revtag') && r.reply.includes('Status live:') && r.reply.includes('https://misu.158.101.178.78.sslip.io'), 'Help menu must include Group Pocket @revtag info and Dashboard link: ' + r.reply);
   }
   assert(env.geminiCallCount() === 0, 'Help shortcut must make 0 Gemini calls');
 
@@ -701,7 +701,7 @@ runTest('15. 0-token HELP shortcut (misu ajutor / comenzi / ce stii sa faci)', (
   // Free-form phrasing routed via AI intent GHID / AJUTOR must return full untruncated guide/help
   env.setGeminiResponder(() => ({ intent: 'GHID', actiune_confirmata: false, reply: '' }));
   const aiGuide = env.post({ text: 'Mișu, ai un link de prezentare pentru vecinii noi din scară?', senderId: '0788888881', isGroup: true });
-  assert(aiGuide.intent === 'GHID' && aiGuide.reply.includes('GHID_VECINI.md') && aiGuide.reply.includes('Tabel transparent live'),
+  assert(aiGuide.intent === 'GHID' && aiGuide.reply.includes('GHID_VECINI.md') && aiGuide.reply.includes('Status live & dashboard:'),
     'AI GHID intent should return full guide without truncation: ' + aiGuide.reply);
 
   // 0-token GUIDE shortcut (Misu ghid / tutorial)
@@ -709,7 +709,7 @@ runTest('15. 0-token HELP shortcut (misu ajutor / comenzi / ce stii sa faci)', (
   for (const gq of guideQueries) {
     const gr = env.post({ text: gq, senderId: '0788888881', isGroup: true });
     assert(gr.ok === true && gr.intent === 'GUIDE' && gr.tokensUsed === 0, 'Guide shortcut should use 0 tokens for: ' + gq);
-    assert(gr.reply.includes('GHID_VECINI.md') && gr.reply.includes('Tabel transparent live'), 'Guide reply must include tutorial & sheet links');
+    assert(gr.reply.includes('GHID_VECINI.md') && gr.reply.includes('Status live & dashboard:'), 'Guide reply must include tutorial & dashboard links');
   }
   assert(env.geminiCallCount() === 2, 'Guide shortcut must not call Gemini');
 });
@@ -1229,8 +1229,48 @@ runTest('27. Two-meals/day optimization: 12h evening watchdog before 22:00, Mese
   assert(Number(updatedCfg.ore_alerta_nehranit) === 12 && Number(updatedCfg.mese_recomandate_zi) === 2, 'Reloaded config must reflect 12h & 2/day');
 });
 
+runTest('28. Oracle Web UI: doGet?action=dashboard JSON, WEBHOOK_SECRET guard, & status URL substitution', () => {
+  const env = createGasEnv({
+    startTime: '2026-12-09T18:10:00',
+    props: { WEBHOOK_SECRET: 'dash-sec' }
+  });
+  env.ctx.setupSheets();
+
+  // Seed a feeding, vet visit, & treatment
+  env.ctx.handleConfirmedFeeding_(env.ss, env.ctx.loadConfig_(env.ss), {
+    senderId: '40711223344', senderName: 'Silvia', foodType: 'Pateu', quantity: 1, paymentSource: 'Bani_Proprii', channel: 'Group'
+  });
+  env.ctx.logVetVisit_(env.ss, {
+    reason: 'Vaccin anual', dateStr: '2026-12-12', clinic: 'VetPlus', status: 'Programata', estimatedCost: 120, byName: 'Ion'
+  });
+  env.ctx.manageVetTreatment_(env.ss, {
+    treatmentName: 'Picături ochi', action: 'start', doseFreq: '1/zi', startDateStr: '2026-12-09'
+  });
+
+  // Unauthorized doGet?action=dashboard must be rejected when WEBHOOK_SECRET is configured
+  const unauthDash = JSON.parse(env.ctx.doGet({ parameter: { action: 'dashboard', secret: 'bad' } }).getContent());
+  assert(unauthDash.ok === false && unauthDash.reason === 'unauthorized_webhook', 'Dashboard endpoint must enforce WEBHOOK_SECRET');
+
+  // Authorized dashboard fetch returns masked feedings, stock, vet, treatments, & dashboard link
+  const dash = JSON.parse(env.ctx.doGet({ parameter: { action: 'dashboard', secret: 'dash-sec' } }).getContent());
+  assert(dash.ok === true && dash.meals.today === 1 && dash.meals.target === 2, 'Dashboard must include meals progress');
+  assert(dash.stock.length >= 2 && dash.vetVisits.length === 1 && dash.treatments.length === 1, 'Dashboard must include stock, vet, and treatments');
+  assert(dash.recentFeedings.length === 1 && /^usr_[0-9a-f]{8}$/.test(dash.recentFeedings[0].userId) && !dash.recentFeedings[0].userId.includes('40711223344'), 'Dashboard feedings must mask User_ID');
+  assert(dash.links.dashboard === 'https://misu.158.101.178.78.sslip.io', 'Dashboard link must match default Oracle HTTPS URL');
+
+  // Quick status & group description must use Dashboard URL instead of Google Sheet URL
+  const stRes = env.post({ text: 'Mișu status', senderId: '0733333333', senderName: 'Maria', isGroup: true }, { secret: 'dash-sec' });
+  assert(stRes.reply.includes('https://misu.158.101.178.78.sslip.io') && !stRes.reply.includes('docs.google.com'), 'Status reply must link to Oracle Web UI instead of Google Sheet: ' + stRes.reply);
+
+  const pollRes = env.post({ source: 'proactive_poll', chatId: '120363428872022099@g.us' }, { secret: 'dash-sec' });
+  assert(pollRes.groupDescription.includes('https://misu.158.101.178.78.sslip.io') && !pollRes.groupDescription.includes('docs.google.com'), 'Group description must use Oracle Web UI link: ' + pollRes.groupDescription);
+
+  const cfgRes = env.ctx.applyDashboardLinkConfig('https://misu.158.101.178.78.sslip.io');
+  assert(cfgRes.ok === true && cfgRes.link_dashboard_public === 'https://misu.158.101.178.78.sslip.io', 'applyDashboardLinkConfig must succeed');
+});
+
 if (failures.length > 0) {
   console.error('\nTOTAL FAILURES:', failures.length);
   process.exit(1);
 }
-console.log('\nALL 27 STRESS TEST SUITES PASSED!');
+console.log('\nALL 28 STRESS TEST SUITES PASSED!');

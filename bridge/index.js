@@ -40,11 +40,20 @@ const BOT_REPLY_PREFIX = process.env.BOT_REPLY_PREFIX !== undefined
 const MAX_SENT_IDS = 50;
 const ENABLE_PHOTO_BRIDGE = String(process.env.ENABLE_PHOTO_BRIDGE || 'true').toLowerCase() !== 'false';
 const ENABLE_GROUP_DESC_SYNC = String(process.env.ENABLE_GROUP_DESC_SYNC || 'true').toLowerCase() !== 'false';
+const ENABLE_UI_SERVER = String(process.env.ENABLE_UI_SERVER || 'true').toLowerCase() !== 'false';
+const UI_PORT = Number(process.env.UI_PORT || 3002);
+const UI_HOST = (process.env.UI_HOST || '127.0.0.1').trim();
+const UI_CACHE_TTL_MS = Number(process.env.UI_CACHE_TTL_MS || 30000);
+const UI_DIR = path.join(__dirname, 'ui');
+const ASSET_MISU_JPG = path.resolve(__dirname, '..', 'assets', 'misu.jpg');
 const PHOTO_BURST_DEBOUNCE_MS = 15000;
 const PROACTIVE_POLL_MS = Number(process.env.PROACTIVE_POLL_MS !== undefined ? process.env.PROACTIVE_POLL_MS : 3600000);
 const PROACTIVE_GROUP_JID = (process.env.PROACTIVE_GROUP_JID || ALLOWED_GROUP_JIDS[0] || '').trim();
 const lastPhotoForwardedAt = new Map();
 const lastSyncedGroupDescByJid = new Map();
+let dashboardCache = null;
+let dashboardCacheAt = 0;
+let dashboardInFlight = null;
 
 if (!WEBHOOK_URL) {
   console.error('ERROR: WEBHOOK_URL is not set. Copy .env.example to .env and configure WEBHOOK_URL.');
@@ -427,7 +436,107 @@ function startProactiveScheduler() {
   console.log('Proactive HTTPS poll scheduled every', Math.round(PROACTIVE_POLL_MS / 60000), 'min for', PROACTIVE_GROUP_JID);
 }
 
+function buildDashboardUrl() {
+  const u = new URL(WEBHOOK_URL);
+  u.searchParams.set('action', 'dashboard');
+  return u.toString();
+}
+
+async function fetchDashboardCached(forceRefresh) {
+  const now = Date.now();
+  if (!forceRefresh && dashboardCache && (now - dashboardCacheAt) < UI_CACHE_TTL_MS) {
+    return dashboardCache;
+  }
+  if (dashboardInFlight) {
+    return dashboardInFlight;
+  }
+  dashboardInFlight = (async () => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    try {
+      const res = await fetch(buildDashboardUrl(), { method: 'GET', redirect: 'follow', signal: controller.signal });
+      const data = await res.json();
+      if (data && data.ok) {
+        dashboardCache = data;
+        dashboardCacheAt = Date.now();
+        return data;
+      }
+      if (dashboardCache) {
+        return Object.assign({}, dashboardCache, { stale: true });
+      }
+      return data || { ok: false, reason: 'invalid_dashboard_response' };
+    } catch (err) {
+      if (dashboardCache) {
+        return Object.assign({}, dashboardCache, { stale: true });
+      }
+      throw err;
+    } finally {
+      clearTimeout(timeout);
+      dashboardInFlight = null;
+    }
+  })();
+  return dashboardInFlight;
+}
+
+function startUiServer() {
+  if (!ENABLE_UI_SERVER || UI_PORT <= 0) return;
+  const uiServer = http.createServer(async (req, res) => {
+    try {
+      const reqUrl = new URL(req.url || '/', 'http://localhost');
+      if (req.method !== 'GET') {
+        res.writeHead(405, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: false, error: 'Method not allowed' }));
+        return;
+      }
+      if (reqUrl.pathname === '/' || reqUrl.pathname === '/index.html') {
+        const htmlPath = path.join(UI_DIR, 'index.html');
+        if (!fs.existsSync(htmlPath)) {
+          res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+          res.end('UI not found');
+          return;
+        }
+        const html = fs.readFileSync(htmlPath, 'utf8');
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
+        res.end(html);
+        return;
+      }
+      if (reqUrl.pathname === '/misu.jpg') {
+        if (!fs.existsSync(ASSET_MISU_JPG)) {
+          res.writeHead(404, { 'Content-Type': 'text/plain' });
+          res.end('Image not found');
+          return;
+        }
+        const img = fs.readFileSync(ASSET_MISU_JPG);
+        res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=86400' });
+        res.end(img);
+        return;
+      }
+      if (reqUrl.pathname === '/api/status') {
+        const force = reqUrl.searchParams.get('refresh') === '1';
+        const data = await fetchDashboardCached(force);
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end(JSON.stringify(data));
+        return;
+      }
+      if (reqUrl.pathname === '/api/health') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, connected: isConnected, cachedAt: dashboardCacheAt || null }));
+        return;
+      }
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: false, error: 'Not found' }));
+    } catch (err) {
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: false, error: err.message }));
+    }
+  });
+  uiServer.listen(UI_PORT, UI_HOST, () => {
+    console.log('Public read-only Web UI listening on http://' + UI_HOST + ':' + UI_PORT);
+  });
+}
+
 startHttpServer();
+startUiServer();
 startProactiveScheduler();
 startWhatsApp().catch((err) => {
   console.error('Fatal startup error:', err);

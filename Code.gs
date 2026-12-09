@@ -41,6 +41,7 @@ const DEFAULT_CONFIG = {
   context_grup_scurt: true,
   frecventa_barfa_grup_1la1: 3,
   link_sheet_public: 'https://docs.google.com/spreadsheets/d/ID_FISIER_MISU/edit?usp=sharing',
+  link_dashboard_public: 'https://misu.158.101.178.78.sslip.io',
   link_ghid_vecini: 'https://github.com/cassianNITU/misu-community-cat-bot/blob/main/GHID_VECINI.md',
   fereastra_anti_duplicat_min: 15,
   limita_mesaje_zi_user: 12,
@@ -109,6 +110,15 @@ function doGet(e) {
         .setMimeType(ContentService.MimeType.TEXT);
     }
     return jsonResponse_({ ok: false, error: 'Invalid verify token' });
+  }
+  if (params.action === 'dashboard') {
+    const webhookSecret = getProp_('WEBHOOK_SECRET', '');
+    if (webhookSecret && String(params.secret || '') !== String(webhookSecret)) {
+      return jsonResponse_({ ok: false, ignored: true, reason: 'unauthorized_webhook' });
+    }
+    const ss = getSpreadsheet_();
+    const cfg = loadConfig_(ss);
+    return jsonResponse_(buildDashboardPayload_(ss, cfg));
   }
   return jsonResponse_({ ok: true, service: 'misu-community-cat-bot', status: 'running' });
 }
@@ -190,9 +200,10 @@ function doPost(e) {
     // 3) Cheap filter (0 tokens): daily message limit per user (Limite_Zi)
     const limitCheck = checkAndIncrementDailyLimit_(ss, incoming.senderId, incoming.senderName, cfg);
     if (!limitCheck.allowed) {
+      const portalUrl = getStatusPortalUrl_(cfg);
       const reply = lang === 'en'
-        ? `Meow! You reached today's limit (${limitCheck.limit} messages). Check the public sheet: ${cfg.link_sheet_public}`
-        : `Miau! Ai atins limita zilnică (${limitCheck.limit} mesaje). Poți verifica tabelul public: ${cfg.link_sheet_public}`;
+        ? `Meow! You reached today's limit (${limitCheck.limit} messages). Check live status: ${portalUrl}`
+        : `Miau! Ai atins limita zilnică (${limitCheck.limit} mesaje). Vezi statusul live: ${portalUrl}`;
       maybeSendReply_(incoming, reply);
       return jsonResponse_({ ok: true, ignored: true, reason: 'daily_limit_exceeded', tokensUsed: 0, reply: reply });
     }
@@ -603,6 +614,7 @@ function setupSheets() {
       ['Context_Grup_Scurt', 'TRUE', 'Context compact pe grup pentru cost minim'],
       ['Frecventa_Barfa_Grup_1la1', DEFAULT_CONFIG.frecventa_barfa_grup_1la1, 'Frecvența replicilor jucăușe pe grup (1 din N)'],
       ['Link_Sheet_Public', DEFAULT_CONFIG.link_sheet_public, 'Link Google Sheets (Viewer) pentru transparență'],
+      ['Link_Dashboard_Public', DEFAULT_CONFIG.link_dashboard_public, 'Link pagină web live (Oracle Web UI) afișat în status'],
       ['Link_Ghid_Vecini', DEFAULT_CONFIG.link_ghid_vecini, 'Link către ghidul de utilizare pentru vecini'],
       ['Fereastra_Anti_Duplicat_Min', DEFAULT_CONFIG.fereastra_anti_duplicat_min, 'Fereastră anti-duplicat hrănire (minute)'],
       ['Limita_Mesaje_Zi_User', DEFAULT_CONFIG.limita_mesaje_zi_user, 'Mesaje AI maxime/zi per utilizator'],
@@ -1542,9 +1554,130 @@ function buildStateSnapshot_(ss, cfg, isGroup) {
   }
 
   if (!isGroup || !toBool_(cfg.context_grup_scurt, true)) {
-    snapshot.link_sheet_public = cfg.link_sheet_public;
+    snapshot.link_status_live = getStatusPortalUrl_(cfg);
   }
   return snapshot;
+}
+
+/**
+ * Builds public-safe dashboard JSON payload for the Oracle Web UI (`doGet?action=dashboard`).
+ * Consumes 0 AI tokens and exposes only masked User_IDs and neighbor first/display names.
+ */
+function buildDashboardPayload_(ss, cfg) {
+  const pres = getPresenceState_();
+  const targetMeals = Math.max(1, toNumber_(cfg.mese_recomandate_zi, 2));
+  const todayCount = getTodayFeedingCount_(ss);
+  const lastFeed = getLastConfirmedFeeding_(ss);
+  const tz = (typeof Session !== 'undefined' && Session.getScriptTimeZone) ? (Session.getScriptTimeZone() || 'Europe/Bucharest') : 'Europe/Bucharest';
+
+  const stock = [];
+  const stocSheet = ss.getSheetByName(SHEET_TABS.STOC);
+  if (stocSheet && stocSheet.getLastRow() > 1) {
+    const sData = stocSheet.getDataRange().getValues();
+    for (let r = 1; r < sData.length; r++) {
+      if (!sData[r][0]) continue;
+      const dt = parseDate_(sData[r][4]);
+      stock.push({
+        name: String(sData[r][0]),
+        quantity: toNumber_(sData[r][1], 0),
+        unit: String(sData[r][2] || 'buc'),
+        threshold: toNumber_(sData[r][3], 0),
+        updatedAt: dt ? Utilities.formatDate(dt, tz, 'yyyy-MM-dd HH:mm') : '',
+        updatedBy: String(sData[r][5] || '')
+      });
+    }
+  }
+
+  const recentFeedings = [];
+  const hrSheet = ss.getSheetByName(SHEET_TABS.HRANIRE);
+  if (hrSheet && hrSheet.getLastRow() > 1) {
+    const hData = hrSheet.getDataRange().getValues();
+    const todayStr = formatDate_(new Date());
+    for (let r = hData.length - 1; r >= 1 && recentFeedings.length < 15; r--) {
+      if (String(hData[r][6]).toUpperCase() !== 'TRUE') continue;
+      const dt = parseDate_(hData[r][0]);
+      recentFeedings.push({
+        timestamp: dt ? Utilities.formatDate(dt, tz, 'yyyy-MM-dd HH:mm') : '',
+        timeShort: dt ? Utilities.formatDate(dt, tz, 'HH:mm') : '',
+        isToday: Boolean(dt && formatDate_(dt) === todayStr),
+        userId: String(hData[r][1] || ''),
+        userName: String(hData[r][2] || 'Vecin'),
+        foodType: String(hData[r][3] || 'Hrană'),
+        quantity: toNumber_(hData[r][4], 1),
+        source: String(hData[r][5] || 'Bani_Proprii')
+      });
+    }
+  }
+
+  const vetVisits = [];
+  const vetSheet = ss.getSheetByName(SHEET_TABS.VIZITE_VET);
+  if (vetSheet && vetSheet.getLastRow() > 1) {
+    const vData = vetSheet.getDataRange().getValues();
+    for (let r = vData.length - 1; r >= 1 && vetVisits.length < 15; r--) {
+      const d = parseDate_(vData[r][1]);
+      vetVisits.push({
+        id: String(vData[r][0] || ''),
+        date: d ? formatDate_(d) : String(vData[r][1] || ''),
+        reason: String(vData[r][2] || ''),
+        clinic: String(vData[r][3] || ''),
+        estimatedCost: toNumber_(vData[r][5], 0),
+        status: String(vData[r][6] || ''),
+        by: String(vData[r][7] || '')
+      });
+    }
+  }
+
+  const treatments = [];
+  const trSheet = ss.getSheetByName(SHEET_TABS.TRATAMENTE_VET);
+  if (trSheet && trSheet.getLastRow() > 1) {
+    const tData = trSheet.getDataRange().getValues();
+    for (let r = tData.length - 1; r >= 1 && treatments.length < 15; r--) {
+      const sd = parseDate_(tData[r][3]);
+      const ed = parseDate_(tData[r][4]);
+      const ld = parseDate_(tData[r][5]);
+      treatments.push({
+        id: String(tData[r][0] || ''),
+        name: String(tData[r][1] || ''),
+        frequency: String(tData[r][2] || 'Zilnic'),
+        startDate: sd ? formatDate_(sd) : '',
+        endDate: ed ? formatDate_(ed) : '',
+        lastDose: ld ? Utilities.formatDate(ld, tz, 'yyyy-MM-dd HH:mm') : '',
+        lastBy: String(tData[r][6] || ''),
+        status: String(tData[r][7] || 'Activ')
+      });
+    }
+  }
+
+  return {
+    ok: true,
+    generatedAt: new Date().toISOString(),
+    presence: pres,
+    meals: {
+      today: todayCount,
+      target: targetMeals,
+      last: lastFeed ? {
+        timeStr: lastFeed.timeStr,
+        user: lastFeed.user,
+        foodType: lastFeed.foodType
+      } : null
+    },
+    stock: stock,
+    recentFeedings: recentFeedings,
+    vetVisits: vetVisits,
+    treatments: treatments,
+    config: {
+      sezonSpecial: String(cfg.sezon_special || 'Normal'),
+      antiDuplicatMin: toNumber_(cfg.fereastra_anti_duplicat_min, 15),
+      pragPlicuri: toNumber_(cfg.prag_alerte_plicuri, 5),
+      pragBobiteKg: toNumber_(cfg.prag_alerte_bobite_kg, 1),
+      oreAlertaNehranit: toNumber_(cfg.ore_alerta_nehranit, 12)
+    },
+    links: {
+      dashboard: getStatusPortalUrl_(cfg),
+      sheetPublic: String(cfg.link_sheet_public || ''),
+      guide: String(cfg.link_ghid_vecini || DEFAULT_CONFIG.link_ghid_vecini)
+    }
+  };
 }
 
 function collectProactiveAlerts_(ss, cfg, now) {
@@ -1715,6 +1848,14 @@ function getLowStockWarning_(ss, cfg, lang) {
   return (lang === 'en' ? 'Low stock alert: ' : 'Atenție stoc mic: ') + low.join(', ') + '.';
 }
 
+function getStatusPortalUrl_(cfg) {
+  const dash = cfg && cfg.link_dashboard_public ? String(cfg.link_dashboard_public).trim() : '';
+  if (dash && dash !== 'ID_FISIER_MISU') return dash;
+  const defDash = DEFAULT_CONFIG.link_dashboard_public ? String(DEFAULT_CONFIG.link_dashboard_public).trim() : '';
+  if (defDash) return defDash;
+  return (cfg && cfg.link_sheet_public) || DEFAULT_CONFIG.link_sheet_public;
+}
+
 function buildGroupDescriptionText_(ss, cfg) {
   const stock = getStockMap_(ss);
   const lastFeed = getLastConfirmedFeeding_(ss);
@@ -1724,7 +1865,7 @@ function buildGroupDescriptionText_(ss, cfg) {
   const presLine = pres.state === 'Plecat'
     ? ('🚶 Plecat' + (pres.timeStr ? ' (' + pres.timeStr + ', ' + pres.by + ')' : ''))
     : ('🟢 Prezent la scară' + (pres.timeStr ? ' (' + pres.timeStr + ')' : ''));
-  const sheetUrl = cfg.link_sheet_public || DEFAULT_CONFIG.link_sheet_public;
+  const statusUrl = getStatusPortalUrl_(cfg);
   const guideUrl = cfg.link_ghid_vecini || DEFAULT_CONFIG.link_ghid_vecini;
   return [
     '🐾 Mișu — Pisoiul nostru comunitar',
@@ -1732,8 +1873,8 @@ function buildGroupDescriptionText_(ss, cfg) {
     '🍽️ Mese azi: ' + todayCount + '/' + targetMeals + (lastFeed ? (' | Ultima: ' + lastFeed.timeStr + ' (' + lastFeed.user + ')') : ''),
     '🥣 Stoc: ' + (stock.Plicuri || 0) + ' plicuri, ' + (stock.Bobite_Kg || 0) + ' kg bobițe',
     '💬 Scrie "Mișu status" | "Mișu ajutor"',
-    '📖 Ghid: ' + guideUrl,
-    '📊 Tabel: ' + sheetUrl
+    '📱 Status Live: ' + statusUrl,
+    '📖 Ghid: ' + guideUrl
   ].join('\n').slice(0, 512);
 }
 
@@ -1743,18 +1884,21 @@ function buildQuickStatusText_(ss, cfg, lang) {
   const pres = getPresenceState_();
   const targetMeals = Math.max(1, toNumber_(cfg.mese_recomandate_zi, 2));
   const todayCount = getTodayFeedingCount_(ss);
+  const statusUrl = getStatusPortalUrl_(cfg);
   if (lang === 'en') {
     const presLine = pres.state === 'Plecat'
       ? `🚶 Out wandering (${pres.timeStr}${pres.by ? ', reported by ' + pres.by : ''})`
       : `🟢 Present at the building${pres.timeStr ? ' (since ' + pres.timeStr + ')' : ''}`;
     return `Status: ${presLine} | Meals today: ${todayCount}/${targetMeals} | Stock: ${stock.Plicuri || 0} pouches, ${stock.Bobite_Kg || 0} kg kibble` +
-      (lastFeed ? ` | Last fed: ${lastFeed.timeStr} (${lastFeed.user}).` : '.');
+      (lastFeed ? ` | Last fed: ${lastFeed.timeStr} (${lastFeed.user})` : '') +
+      (statusUrl ? ` | Live UI: ${statusUrl}` : '.');
   }
   const presLine = pres.state === 'Plecat'
     ? `🚶 Plecat la plimbare (${pres.timeStr}${pres.by ? ', raportat de ' + pres.by : ''})`
     : `🟢 Prezent la scară${pres.timeStr ? ' (din ' + pres.timeStr + ')' : ''}`;
   return `Status: ${presLine} | Mese azi: ${todayCount}/${targetMeals} | Stoc: ${stock.Plicuri || 0} plicuri, ${stock.Bobite_Kg || 0} kg bobițe` +
-    (lastFeed ? ` | Ultima masă: ${lastFeed.timeStr} (${lastFeed.user}).` : '.');
+    (lastFeed ? ` | Ultima masă: ${lastFeed.timeStr} (${lastFeed.user})` : '') +
+    (statusUrl ? ` | Status live: ${statusUrl}` : '.');
 }
 
 function getPresenceState_() {
@@ -1983,6 +2127,36 @@ function applyTwoMealsOptimization() {
   return summary;
 }
 
+/**
+ * Adds or updates `Link_Dashboard_Public` in the live Config sheet.
+ */
+function applyDashboardLinkConfig(customUrl) {
+  const targetUrl = String(customUrl || DEFAULT_CONFIG.link_dashboard_public).trim();
+  const ss = getSpreadsheet_();
+  const cfgSheet = ss.getSheetByName(SHEET_TABS.CONFIG);
+  if (!cfgSheet) return { ok: false, reason: 'missing_config_sheet' };
+
+  const data = cfgSheet.getDataRange().getValues();
+  let updated = false;
+  for (let r = 1; r < data.length; r++) {
+    if (String(data[r][0] || '').trim().toLowerCase() === 'link_dashboard_public') {
+      cfgSheet.getRange(r + 1, 2).setValue(targetUrl);
+      updated = true;
+      break;
+    }
+  }
+  if (!updated) {
+    cfgSheet.appendRow([
+      'Link_Dashboard_Public',
+      targetUrl,
+      'Link pagină web live (Oracle Web UI) afișat în status'
+    ]);
+  }
+  const summary = { ok: true, link_dashboard_public: targetUrl, updatedExistingRow: updated };
+  Logger.log('Dashboard link configured: ' + JSON.stringify(summary));
+  return summary;
+}
+
 function clearWatchdogAlerted_() {
   setProp_('WATCHDOG_LAST_FEED_ALERTED_TS', '');
 }
@@ -2020,6 +2194,7 @@ function loadConfig_(ss) {
   // Optional Script Properties overrides
   const propOverrides = {
     LINK_SHEET_PUBLIC: 'link_sheet_public',
+    LINK_DASHBOARD_PUBLIC: 'link_dashboard_public',
     LINK_GHID_VECINI: 'link_ghid_vecini'
   };
   const overrideKeys = Object.keys(propOverrides);
@@ -2271,6 +2446,7 @@ function isStatusShortcut_(text, variants) {
 
 function buildGuideReply_(cfg, lang) {
   const guideUrl = cfg.link_ghid_vecini || DEFAULT_CONFIG.link_ghid_vecini;
+  const statusUrl = getStatusPortalUrl_(cfg);
   if (lang === 'en') {
     return [
       '🐾 Hi, neighbors! We have an assistant for Mișu right here in the group!',
@@ -2279,8 +2455,8 @@ function buildGuideReply_(cfg, lang) {
       '📖 Quick guide with examples (how to talk to him):',
       guideUrl,
       '',
-      '📊 Live transparent sheet (read-only):',
-      cfg.link_sheet_public,
+      '📱 Live status & dashboard:',
+      statusUrl,
       '',
       '(In short: write "Mișu ..." in the group or Reply to one of his messages; send "Mișu help" for a quick list.)'
     ].join('\n');
@@ -2292,14 +2468,15 @@ function buildGuideReply_(cfg, lang) {
     '📖 Ghid rapid cu exemple (cum vorbim cu el):',
     guideUrl,
     '',
-    '📊 Tabel transparent live (doar citire):',
-    cfg.link_sheet_public,
+    '📱 Status live & dashboard:',
+    statusUrl,
     '',
     '(Pe scurt: scrieți pe grup „Mișu ...” sau dați Reply la un mesaj de-al lui; pentru listă rapidă scrieți „Mișu ajutor”.)'
   ].join('\n');
 }
 
 function buildHelpReply_(cfg, lang) {
+  const statusUrl = getStatusPortalUrl_(cfg);
   if (lang === 'en') {
     return [
       '🐾 Hi! I am Mișu, the community cat bot. Mention "Mișu" in the group or reply to me:',
@@ -2307,7 +2484,7 @@ function buildHelpReply_(cfg, lang) {
       '• Stock: "Mișu, what is the stock?" | "Update stock: 6 pouches" (or send a photo)',
       '• Revolut Group Pocket: "Mișu, I want access to the Group Pocket" (include your @revtag)',
       '• Vet & Treatments: "Mișu, vet visit tomorrow" | "I gave his drops today"',
-      '📊 Live transparent sheet: ' + cfg.link_sheet_public
+      '📱 Live status: ' + statusUrl
     ].join('\n');
   }
   return [
@@ -2316,7 +2493,7 @@ function buildHelpReply_(cfg, lang) {
     '• Stocuri: „Mișu, ce stoc avem?” | „Actualizează stocul: 6 plicuri” (merge și din poză)',
     '• Revolut Group Pocket: „Mișu, vreau acces în Group Pocket” (lasă și tag-ul @revtag)',
     '• Veterinar & Tratament: „Mișu, am programat vet mâine” | „I-am pus picăturile azi”',
-    '📊 Tabel transparent live: ' + cfg.link_sheet_public
+    '📱 Status live: ' + statusUrl
   ].join('\n');
 }
 

@@ -17,6 +17,7 @@ Poți crea toate tab-urile automat rulând funcția `setupSheets()` din `Code.gs
 | `Context_Grup_Scurt` | `TRUE` | Context compact pe grup pentru cost minim de tokeni |
 | `Frecventa_Barfa_Grup_1la1` | `3` | 1 replică jucăușă la fiecare N mesaje pe grup |
 | `Link_Sheet_Public` | `https://docs.google.com/spreadsheets/d/ID_FISIER_MISU/edit?usp=sharing` | Link public Viewer către acest Spreadsheet |
+| `Link_Dashboard_Public` | `https://misu.158.101.178.78.sslip.io` | Link pagină web live (Oracle Web UI) afișat în status |
 | `Link_Ghid_Vecini` | `https://github.com/cassianNITU/misu-community-cat-bot/blob/main/GHID_VECINI.md` | Link către ghidul pentru vecini (afișat la `Mișu ghid`) |
 | `Fereastra_Anti_Duplicat_Min` | `15` | Fereastra (minute) în care o a doua hrănire este blocată ca duplicat |
 | `Limita_Mesaje_Zi_User` | `12` | Limita zilnică de mesaje AI per utilizator |

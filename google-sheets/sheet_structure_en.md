@@ -17,6 +17,7 @@ You can auto-create every tab with headers and default rows by running `setupShe
 | `Context_Grup_Scurt` | `TRUE` | Compact group context to minimize token usage |
 | `Frecventa_Barfa_Grup_1la1` | `3` | 1 playful cat remark every N group replies |
 | `Link_Sheet_Public` | `https://docs.google.com/spreadsheets/d/ID_FISIER_MISU/edit?usp=sharing` | Public Viewer Spreadsheet link |
+| `Link_Dashboard_Public` | `https://misu.158.101.178.78.sslip.io` | Public mobile-friendly Web UI URL shown in status replies |
 | `Link_Ghid_Vecini` | `https://github.com/cassianNITU/misu-community-cat-bot/blob/main/GHID_VECINI.md` | Neighbor guide URL (returned by `Misu ghid` / `guide`) |
 | `Fereastra_Anti_Duplicat_Min` | `15` | Anti-duplicate feeding window in minutes |
 | `Limita_Mesaje_Zi_User` | `12` | Max AI messages per user per day |

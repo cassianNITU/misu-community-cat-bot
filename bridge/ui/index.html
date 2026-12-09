@@ -1,0 +1,767 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Mișu Live" />
+  <meta name="theme-color" content="#f5f6f8" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0f1115" media="(prefers-color-scheme: dark)" />
+  <title>Mișu — Status Live &amp; Îngrijire</title>
+  <style>
+    :root {
+      --bg: #f4f5f7;
+      --card: #ffffff;
+      --content: #f8f9fb;
+      --border: #e5e7eb;
+      --fg: #111827;
+      --muted: #6b7280;
+      --primary: #2563eb;
+      --primary-fg: #ffffff;
+      --success: #15803d;
+      --success-bg: #dcfce7;
+      --warning: #b45309;
+      --warning-bg: #fef3c7;
+      --shadow: 0 8px 28px rgba(15, 23, 42, 0.08);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #0e1015;
+        --card: #161922;
+        --content: #1e222e;
+        --border: #2a3040;
+        --fg: #f3f4f6;
+        --muted: #9ca3af;
+        --primary: #3b82f6;
+        --primary-fg: #ffffff;
+        --success: #4ade80;
+        --success-bg: rgba(34, 197, 94, 0.14);
+        --warning: #fbbf24;
+        --warning-bg: rgba(245, 158, 11, 0.14);
+        --shadow: 0 10px 30px rgba(0, 0, 0, 0.38);
+      }
+    }
+    :root[data-theme="dark"] {
+      --bg: #0e1015;
+      --card: #161922;
+      --content: #1e222e;
+      --border: #2a3040;
+      --fg: #f3f4f6;
+      --muted: #9ca3af;
+      --primary: #3b82f6;
+      --primary-fg: #ffffff;
+      --success: #4ade80;
+      --success-bg: rgba(34, 197, 94, 0.14);
+      --warning: #fbbf24;
+      --warning-bg: rgba(245, 158, 11, 0.14);
+      --shadow: 0 10px 30px rgba(0, 0, 0, 0.38);
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      padding: 12px;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      font-size: 14px;
+      line-height: 1.45;
+    }
+    .shell {
+      max-width: 560px;
+      margin: 0 auto;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 26px;
+      overflow: hidden;
+      box-shadow: var(--shadow);
+      position: relative;
+    }
+    .toast {
+      position: fixed;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 60;
+      background: var(--primary);
+      color: var(--primary-fg);
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+      display: none;
+    }
+    .toast.show { display: block; }
+    header {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .hero-top {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .avatar-btn {
+      position: relative;
+      padding: 0;
+      border: none;
+      background: none;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .avatar-img {
+      width: 78px;
+      height: 78px;
+      border-radius: 18px;
+      object-fit: cover;
+      border: 1px solid var(--border);
+      display: block;
+    }
+    .avatar-dot {
+      position: absolute;
+      bottom: -3px;
+      right: -3px;
+      width: 18px;
+      height: 18px;
+      border-radius: 999px;
+      border: 2px solid var(--card);
+      background: var(--success);
+    }
+    .avatar-dot.away { background: var(--warning); }
+    .hero-info { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 6px; }
+    .title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .title { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .hdr-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .icon-btn {
+      border: 1px solid var(--border);
+      background: var(--content);
+      color: var(--fg);
+      border-radius: 10px;
+      padding: 4px 8px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      width: fit-content;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: var(--success-bg);
+      color: var(--success);
+      border: 1px solid var(--border);
+    }
+    .status-pill.away {
+      background: var(--warning-bg);
+      color: var(--warning);
+    }
+    .meta { margin: 0; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .quote-box {
+      background: var(--content);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--primary);
+      border-radius: 6px 14px 14px 14px;
+      padding: 10px 12px;
+      font-size: 13px;
+      color: var(--fg);
+    }
+    .kpi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .kpi-card {
+      background: var(--content);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 11px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      min-width: 0;
+    }
+    .kpi-head { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--muted); gap: 4px; }
+    .kpi-val { font-weight: 700; color: var(--fg); font-size: 13px; }
+    .meal-bars { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .bar-seg { height: 9px; border-radius: 999px; background: var(--bg); border: 1px solid var(--border); }
+    .bar-seg.done { background: var(--primary); border-color: var(--primary); }
+    .bar-seg.over { background: var(--warning); border-color: var(--warning); }
+    .kpi-sub { margin: 0; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .nav-wrap { background: var(--card); border-bottom: 1px solid var(--border); padding: 8px 10px; }
+    .nav-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 4px;
+      background: var(--content);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 4px;
+    }
+    .tab-btn {
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      border-radius: 12px;
+      padding: 7px 4px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    @media (min-width: 500px) {
+      .tab-btn { flex-direction: row; gap: 6px; padding: 8px 6px; }
+    }
+    .tab-btn.active {
+      background: var(--card);
+      color: var(--primary);
+      border-color: var(--border);
+      font-weight: 700;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+    }
+    main { padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+    .panel { display: none; flex-direction: column; gap: 12px; }
+    .panel.active { display: flex; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .card-hdr { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .card-title { margin: 0; font-size: 14px; font-weight: 700; }
+    .pill {
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--content);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .pill.ok { color: var(--success); background: var(--success-bg); }
+    .pill.warn { color: var(--warning); background: var(--warning-bg); }
+    .row-item {
+      background: var(--content);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .row-item.accent-ok { border-left: 4px solid var(--success); }
+    .row-item.accent-warn { border-left: 4px solid var(--warning); }
+    .icon-tile {
+      width: 38px;
+      height: 38px;
+      border-radius: 11px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      flex-shrink: 0;
+    }
+    .row-main { min-width: 0; flex: 1; }
+    .row-title { font-weight: 700; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .row-sub { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .row-right { text-align: right; flex-shrink: 0; font-size: 12px; }
+    .cmd-btn {
+      width: 100%;
+      text-align: left;
+      background: var(--content);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 9px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      color: var(--fg);
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .cmd-text { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .copy-tag { color: var(--primary); font-weight: 700; flex-shrink: 0; }
+    .photo-banner {
+      width: 100%;
+      height: 180px;
+      object-fit: cover;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      cursor: pointer;
+      display: block;
+    }
+    .progress-track { width: 100%; height: 9px; border-radius: 999px; background: var(--content); border: 1px solid var(--border); overflow: hidden; }
+    .progress-fill { height: 100%; background: var(--success); border-radius: 999px; }
+    .progress-fill.low { background: var(--warning); }
+    .seg-switch { display: inline-flex; background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 2px; gap: 2px; }
+    .seg-btn { border: none; background: transparent; color: var(--muted); font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 8px; cursor: pointer; }
+    .seg-btn.active { background: var(--primary); color: var(--primary-fg); }
+    footer {
+      background: var(--card);
+      border-top: 1px solid var(--border);
+      padding: 12px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    footer a { color: var(--primary); font-weight: 600; text-decoration: none; }
+    .modal {
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      background: rgba(0, 0, 0, 0.78);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal.open { display: flex; }
+    .modal-box { background: var(--card); border: 1px solid var(--border); border-radius: 18px; max-width: 440px; width: 100%; overflow: hidden; }
+    .modal-box img { width: 100%; max-height: 72vh; object-fit: contain; display: block; background: rgba(0,0,0,0.2); }
+    .modal-foot { padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--border); font-size: 13px; }
+    .empty-msg { font-size: 12px; color: var(--muted); padding: 8px 0; }
+  </style>
+</head>
+<body>
+  <div id="toast" class="toast">✅ Copiat pentru WhatsApp!</div>
+
+  <div class="shell">
+    <header>
+      <div class="hero-top">
+        <button class="avatar-btn" onclick="openModal()" title="Mărește poza cu Mișu">
+          <img class="avatar-img" src="/misu.jpg" alt="Mișu — pisoi comunitar" />
+          <span id="avatar-dot" class="avatar-dot"></span>
+        </button>
+        <div class="hero-info">
+          <div class="title-row">
+            <h1 class="title">Mișu • Blocul Nostru</h1>
+            <div class="hdr-actions">
+              <button class="icon-btn" onclick="refreshData(true)" title="Actualizează datele">↻</button>
+              <button class="icon-btn" onclick="toggleTheme()" title="Schimbă tema">🌓</button>
+            </div>
+          </div>
+          <div id="status-pill" class="status-pill">🟢 Prezent la scară</div>
+          <p id="status-meta" class="meta">Se încarcă datele live...</p>
+        </div>
+      </div>
+
+      <div id="note-box" class="quote-box" style="display:none;"></div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-head">
+            <span>🍽️ Mese azi</span>
+            <span id="kpi-meals-val" class="kpi-val">- / 2</span>
+          </div>
+          <div id="meal-bars" class="meal-bars">
+            <div class="bar-seg"></div>
+            <div class="bar-seg"></div>
+          </div>
+          <p id="kpi-meals-sub" class="kpi-sub">Țintă: 2 mese/zi</p>
+        </div>
+
+        <div class="kpi-card">
+          <div class="kpi-head">
+            <span>🥣 Stoc comun</span>
+            <span id="kpi-stock-badge" class="kpi-val" style="color:var(--success);">...</span>
+          </div>
+          <div id="kpi-stock-val" class="kpi-val" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">-</div>
+          <p id="kpi-stock-sub" class="kpi-sub">Prag alertă: ≤5 / ≤1 kg</p>
+        </div>
+      </div>
+    </header>
+
+    <div class="nav-wrap">
+      <nav class="nav-grid">
+        <button class="tab-btn active" data-tab="home" onclick="switchTab('home')"><span>📊</span><span>Acasă</span></button>
+        <button class="tab-btn" data-tab="feeding" onclick="switchTab('feeding')"><span>🍗</span><span>Mese</span></button>
+        <button class="tab-btn" data-tab="stock" onclick="switchTab('stock')"><span>🥣</span><span>Stoc</span></button>
+        <button class="tab-btn" data-tab="vet" onclick="switchTab('vet')"><span>🏥</span><span>Vet</span></button>
+        <button class="tab-btn" data-tab="pocket" onclick="switchTab('pocket')"><span>💰</span><span>Pocket</span></button>
+      </nav>
+    </div>
+
+    <main>
+      <section id="tab-home" class="panel active">
+        <div class="card">
+          <div class="card-hdr">
+            <h2 class="card-title">Ultima masă confirmată</h2>
+            <span id="anti-dup-pill" class="pill">Anti-duplicat 15m</span>
+          </div>
+          <div id="last-feed-box" class="empty-msg">Se încarcă...</div>
+        </div>
+
+        <div class="card">
+          <div class="card-hdr">
+            <h2 class="card-title">🔔 Monitorizare &amp; Sănătate</h2>
+            <span id="season-pill" class="pill">Normal</span>
+          </div>
+          <div id="alerts-summary" class="empty-msg">Se încarcă...</div>
+        </div>
+
+        <div class="card">
+          <div class="card-hdr">
+            <h2 class="card-title">💬 Comenzi rapide WhatsApp</h2>
+            <span class="pill">Apasă să copiezi</span>
+          </div>
+          <button class="cmd-btn" onclick="copyCmd('Mișu, i-am dat un plic din stoc')"><span class="cmd-text">Mișu, i-am dat un plic din stoc</span><span class="copy-tag">Copiază</span></button>
+          <button class="cmd-btn" onclick="copyCmd('Mișu, i-am dat pateu')"><span class="cmd-text">Mișu, i-am dat pateu</span><span class="copy-tag">Copiază</span></button>
+          <button class="cmd-btn" onclick="copyCmd('Mișu e plecat la plimbare')"><span class="cmd-text">Mișu e plecat la plimbare</span><span class="copy-tag">Copiază</span></button>
+          <button class="cmd-btn" onclick="copyCmd('Mișu status')"><span class="cmd-text">Mișu status</span><span class="copy-tag">Copiază</span></button>
+        </div>
+
+        <div class="card">
+          <div class="card-hdr">
+            <h2 class="card-title">📸 El e Mișu</h2>
+            <button class="icon-btn" onclick="openModal()">Mărește ↗</button>
+          </div>
+          <img class="photo-banner" src="/misu.jpg" alt="Mișu la soare lângă bloc" onclick="openModal()" />
+        </div>
+      </section>
+
+      <section id="tab-feeding" class="panel">
+        <div class="card-hdr">
+          <h2 class="card-title">Jurnal Hrănire</h2>
+          <div class="seg-switch">
+            <button id="f-all" class="seg-btn active" onclick="setFeedFilter('all')">Toate</button>
+            <button id="f-today" class="seg-btn" onclick="setFeedFilter('today')">Doar azi</button>
+          </div>
+        </div>
+        <div id="feeding-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+      </section>
+
+      <section id="tab-stock" class="panel">
+        <h2 class="card-title">Rezerve comune (Stoc_Hrana)</h2>
+        <div id="stock-list" style="display:flex;flex-direction:column;gap:10px;"></div>
+        <div class="card">
+          <div style="font-weight:700;">📸 Actualizare din poză sau chat</div>
+          <div style="font-size:12px;color:var(--muted);">Oricine poate trimite o poză cu cutia scriind <code>Mișu, actualizează stocul din poză</code> sau corecta cu <code>Corectează la 6 plicuri</code>.</div>
+        </div>
+      </section>
+
+      <section id="tab-vet" class="panel">
+        <div class="card">
+          <h2 class="card-title">💊 Tratamente active</h2>
+          <div id="treatments-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+        </div>
+        <div class="card">
+          <h2 class="card-title">🏥 Vizite Veterinar</h2>
+          <div id="vet-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+        </div>
+      </section>
+
+      <section id="tab-pocket" class="panel">
+        <div class="card">
+          <h2 class="card-title">💰 Pușculița în Revolut Group Pocket</h2>
+          <div style="font-size:12px;color:var(--muted);">Contribuțiile se țin privat în <strong>Revolut Group Pocket</strong> (fără sume publice în Google Sheet).</div>
+          <div class="row-item" style="flex-direction:column;align-items:flex-start;gap:6px;font-size:12px;color:var(--muted);">
+            <div>• <strong style="color:var(--fg);">Depuneri &amp; retrageri pentru toți membrii:</strong> oricine e în Pocket poate depune și retrage bani când cumpără hrană sau plătește la vet.</div>
+            <div>• <strong style="color:var(--fg);">Rugăminte:</strong> banii retrași din Pocket să fie folosiți exclusiv pentru nevoile lui Mișu (și actualizați stocul pe grup).</div>
+          </div>
+          <button class="cmd-btn" onclick="copyCmd('Mișu, vreau acces în Group Pocket — @revtag')"><span class="cmd-text">Mișu, vreau acces în Group Pocket — @revtag</span><span class="copy-tag">Copiază</span></button>
+          <div style="font-size:12px;color:var(--muted);">Activează în Revolut: <em>Profile → Privacy → Make me discoverable</em>.</div>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title">📖 De ce anunțăm prezența &amp; reguli 2 mese/zi</h2>
+          <div style="font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:6px;">
+            <div>• Dacă nu menționezi „din stoc”, hrănirea se trece automat ca adusă de acasă (<code>Bani_Proprii</code>).</div>
+            <div>• <strong style="color:var(--fg);">Prezent / Plecat:</strong> oprește alertele false la 12h și reminderele de tratament când e plecat prin cartier; după 24h întreabă blând pe grup.</div>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:10px;padding-top:4px;font-size:12px;">
+            <a id="guide-link" href="https://github.com/cassianNITU/misu-community-cat-bot/blob/main/GHID_VECINI.md" target="_blank" rel="noopener">📖 Ghid complet Vecini ↗</a>
+            <a id="sheet-link" href="#" target="_blank" rel="noopener" style="display:none;">📊 Google Sheet (Viewer) ↗</a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <span id="sync-foot">Se sincronizează...</span>
+      <a id="foot-guide" href="https://github.com/cassianNITU/misu-community-cat-bot/blob/main/GHID_VECINI.md" target="_blank" rel="noopener">Ghid WhatsApp ↗</a>
+    </footer>
+  </div>
+
+  <div id="photo-modal" class="modal" onclick="closeModal()">
+    <div class="modal-box" onclick="event.stopPropagation()">
+      <img src="/misu.jpg" alt="Mișu — pisoi comunitar" />
+      <div class="modal-foot">
+        <strong>🐾 Mișu — pisoiul nostru comunitar</strong>
+        <button class="icon-btn" onclick="closeModal()">Închide</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let dashData = null;
+    let feedFilter = 'all';
+
+    function esc(v) {
+      return String(v == null ? '' : v)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function copyCmd(txt) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).catch(() => {});
+      }
+      const t = document.getElementById('toast');
+      t.classList.add('show');
+      setTimeout(() => t.classList.remove('show'), 1800);
+    }
+
+    function toggleTheme() {
+      const root = document.documentElement;
+      const cur = root.getAttribute('data-theme');
+      const sysDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      const next = cur ? (cur === 'dark' ? 'light' : 'dark') : (sysDark ? 'light' : 'dark');
+      root.setAttribute('data-theme', next);
+    }
+
+    function openModal() { document.getElementById('photo-modal').classList.add('open'); }
+    function closeModal() { document.getElementById('photo-modal').classList.remove('open'); }
+
+    function switchTab(name) {
+      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+      document.getElementById('tab-' + name).classList.add('active');
+      document.querySelectorAll('.tab-btn').forEach(b => {
+        b.classList.toggle('active', b.getAttribute('data-tab') === name);
+      });
+    }
+
+    function setFeedFilter(mode) {
+      feedFilter = mode;
+      document.getElementById('f-all').classList.toggle('active', mode === 'all');
+      document.getElementById('f-today').classList.toggle('active', mode === 'today');
+      renderFeedings();
+    }
+
+    function foodIcon(name) {
+      const s = String(name || '').toLowerCase();
+      if (s.includes('bobit')) return '🌾';
+      if (s.includes('pateu') || s.includes('conserv')) return '🍗';
+      return '🥫';
+    }
+
+    function renderFeedings() {
+      const el = document.getElementById('feeding-list');
+      const items = (dashData && dashData.recentFeedings) || [];
+      const shown = feedFilter === 'today' ? items.filter(x => x.isToday) : items;
+      if (shown.length === 0) {
+        el.innerHTML = '<div class="empty-msg">Nicio hrănire înregistrată pentru filtrul ales.</div>';
+        return;
+      }
+      el.innerHTML = shown.map(x => `
+        <div class="row-item">
+          <div class="icon-tile">${foodIcon(x.foodType)}</div>
+          <div class="row-main">
+            <div class="row-title">${esc(x.foodType)} (${esc(x.quantity)})</div>
+            <div class="row-sub">${esc(x.userName)} • ${esc(x.userId)}</div>
+          </div>
+          <div class="row-right">
+            <div style="font-weight:700;">${esc(x.isToday ? ('Azi, ' + x.timeShort) : x.timestamp)}</div>
+            <span class="pill">${x.source === 'Din_Casa' ? 'Din stoc' : 'De acasă'}</span>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderAll(data) {
+      dashData = data;
+      const pres = data.presence || { state: 'Prezent', timeStr: '', by: '', note: '' };
+      const isAway = pres.state === 'Plecat';
+
+      const pill = document.getElementById('status-pill');
+      const dot = document.getElementById('avatar-dot');
+      pill.className = 'status-pill' + (isAway ? ' away' : '');
+      pill.textContent = isAway ? '🚶 Plecat la plimbare' : '🟢 Prezent la scară';
+      dot.className = 'avatar-dot' + (isAway ? ' away' : '');
+
+      const metaParts = [];
+      if (pres.timeStr) metaParts.push(pres.timeStr);
+      if (pres.by) metaParts.push(pres.by);
+      document.getElementById('status-meta').textContent = metaParts.length ? ('Actualizat ' + metaParts.join(' • ')) : 'Monitorizare activă';
+
+      const noteBox = document.getElementById('note-box');
+      if (pres.note && pres.note !== 'Hrănit') {
+        noteBox.style.display = 'block';
+        noteBox.textContent = '„' + pres.note + '”';
+      } else {
+        noteBox.style.display = 'none';
+      }
+
+      // Meals KPI
+      const meals = data.meals || { today: 0, target: 2, last: null };
+      const todayN = Number(meals.today || 0);
+      const targetN = Math.max(1, Number(meals.target || 2));
+      document.getElementById('kpi-meals-val').textContent = todayN + ' / ' + targetN;
+      const bars = [];
+      for (let i = 0; i < targetN; i++) {
+        bars.push('<div class="bar-seg' + (i < todayN ? (todayN > targetN ? ' over' : ' done') : '') + '"></div>');
+      }
+      document.getElementById('meal-bars').innerHTML = bars.join('');
+      document.getElementById('kpi-meals-sub').textContent = todayN >= targetN
+        ? (todayN > targetN ? 'Depășit azi (' + todayN + '/' + targetN + ')' : '✓ Porția pe azi completă')
+        : ('Țintă: ' + targetN + ' mese/zi');
+
+      // Stock KPI & Stock Tab
+      const stock = Array.isArray(data.stock) ? data.stock : [];
+      const plic = stock.find(s => s.name === 'Plicuri');
+      const bob = stock.find(s => s.name === 'Bobite_Kg');
+      const lowAny = stock.some(s => (s.name === 'Plicuri' || s.name === 'Bobite_Kg') && s.threshold > 0 && s.quantity <= s.threshold);
+      const stockBadge = document.getElementById('kpi-stock-badge');
+      stockBadge.textContent = lowAny ? 'Mic' : 'OK';
+      stockBadge.style.color = lowAny ? 'var(--warning)' : 'var(--success)';
+      document.getElementById('kpi-stock-val').textContent =
+        (plic ? plic.quantity + ' plicuri' : '0 plicuri') + ' • ' + (bob ? bob.quantity + ' kg' : '0 kg');
+
+      const stockEl = document.getElementById('stock-list');
+      if (stock.length === 0) {
+        stockEl.innerHTML = '<div class="empty-msg">Nu există poziții în Stoc_Hrana.</div>';
+      } else {
+        stockEl.innerHTML = stock.map(s => {
+          const isLow = s.threshold > 0 && s.quantity <= s.threshold;
+          const pct = s.threshold > 0 ? Math.min(100, Math.max(8, Math.round((s.quantity / (s.threshold * 2.5)) * 100))) : 75;
+          return `
+            <div class="card">
+              <div class="card-hdr">
+                <div style="font-weight:700;">${foodIcon(s.name)} ${esc(s.name)}</div>
+                <span class="pill ${isLow ? 'warn' : 'ok'}">${esc(s.quantity)} ${esc(s.unit)}</span>
+              </div>
+              <div class="progress-track"><div class="progress-fill ${isLow ? 'low' : ''}" style="width:${pct}%"></div></div>
+              <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--muted);">
+                <span>Prag alertă: ≤ ${esc(s.threshold)} ${esc(s.unit)}</span>
+                <span>${esc(s.updatedBy || '')} ${s.updatedAt ? '• ' + esc(s.updatedAt) : ''}</span>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      // Home Last Feeding & Alerts
+      const cfg = data.config || {};
+      document.getElementById('anti-dup-pill').textContent = 'Anti-duplicat ' + (cfg.antiDuplicatMin || 15) + 'm';
+      document.getElementById('season-pill').textContent = cfg.sezonSpecial || 'Normal';
+      const lastFeedEl = document.getElementById('last-feed-box');
+      if (meals.last) {
+        lastFeedEl.innerHTML = `
+          <div class="row-item">
+            <div class="icon-tile">${foodIcon(meals.last.foodType)}</div>
+            <div class="row-main">
+              <div class="row-title">${esc(meals.last.foodType)}</div>
+              <div class="row-sub">De către ${esc(meals.last.user)}</div>
+            </div>
+            <div class="row-right"><div style="font-weight:700;">${esc(meals.last.timeStr)}</div></div>
+          </div>
+        `;
+      } else {
+        lastFeedEl.innerHTML = '<div class="empty-msg">Nicio hrănire confirmată încă în jurnal.</div>';
+      }
+
+      const activeTr = (data.treatments || []).filter(t => String(t.status).toLowerCase() === 'activ');
+      const progVet = (data.vetVisits || []).filter(v => String(v.status).toLowerCase() === 'programata');
+      const alertLines = [];
+      alertLines.push('<div class="row-item"><span style="font-size:16px;">⏱️</span><div style="font-size:12px;color:var(--muted);"><strong style="color:var(--fg);">Watchdog ' + esc(cfg.oreAlertaNehranit || 12) + 'h:</strong> ' + (isAway ? 'Pauzat cât timp Mișu e Plecat (check-in la 24h).' : 'Activ — întreabă pe grup dacă lipsește masa.') + '</div></div>');
+      if (activeTr.length > 0) {
+        alertLines.push('<div class="row-item accent-ok"><span style="font-size:16px;">💊</span><div style="font-size:12px;color:var(--muted);"><strong style="color:var(--fg);">Tratament activ:</strong> ' + esc(activeTr[0].name) + ' (' + esc(activeTr[0].frequency) + ')</div></div>');
+      }
+      if (progVet.length > 0) {
+        alertLines.push('<div class="row-item accent-warn"><span style="font-size:16px;">🏥</span><div style="font-size:12px;color:var(--muted);"><strong style="color:var(--fg);">Vet programat:</strong> ' + esc(progVet[0].date) + ' — ' + esc(progVet[0].reason) + '</div></div>');
+      }
+      document.getElementById('alerts-summary').innerHTML = '<div style="display:flex;flex-direction:column;gap:8px;">' + alertLines.join('') + '</div>';
+
+      // Vet & Treatments Tabs
+      const trEl = document.getElementById('treatments-list');
+      const trAll = data.treatments || [];
+      trEl.innerHTML = trAll.length === 0
+        ? '<div class="empty-msg">Niciun tratament înregistrat.</div>'
+        : trAll.map(t => {
+            const act = String(t.status).toLowerCase() === 'activ';
+            return `
+              <div class="row-item ${act ? 'accent-ok' : ''}" style="flex-direction:column;align-items:stretch;gap:4px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                  <strong>${esc(t.name)}</strong>
+                  <span class="pill ${act ? 'ok' : ''}">${esc(t.status)}</span>
+                </div>
+                <div style="font-size:12px;color:var(--muted);">Frecvență: ${esc(t.frequency)}${t.endDate ? ' • Până pe ' + esc(t.endDate) : ''}</div>
+                ${t.lastDose ? '<div style="font-size:12px;color:var(--muted);">Ultima doză: ' + esc(t.lastDose) + (t.lastBy ? ' (' + esc(t.lastBy) + ')' : '') + '</div>' : ''}
+              </div>
+            `;
+          }).join('');
+
+      const vetEl = document.getElementById('vet-list');
+      const vetAll = data.vetVisits || [];
+      vetEl.innerHTML = vetAll.length === 0
+        ? '<div class="empty-msg">Nicio vizită vet înregistrată.</div>'
+        : vetAll.map(v => {
+            const prog = String(v.status).toLowerCase() === 'programata';
+            return `
+              <div class="row-item ${prog ? 'accent-warn' : ''}" style="flex-direction:column;align-items:stretch;gap:4px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                  <strong>${esc(v.reason || 'Control vet')}</strong>
+                  <span class="pill ${prog ? 'warn' : ''}">${esc(v.status)}</span>
+                </div>
+                <div style="font-size:12px;color:var(--muted);">${esc(v.date)}${v.clinic ? ' • ' + esc(v.clinic) : ''}${v.estimatedCost ? ' • ~' + esc(v.estimatedCost) + ' RON' : ''}</div>
+              </div>
+            `;
+          }).join('');
+
+      renderFeedings();
+
+      // Links
+      const links = data.links || {};
+      if (links.guide) {
+        document.getElementById('guide-link').href = links.guide;
+        document.getElementById('foot-guide').href = links.guide;
+      }
+      if (links.sheetPublic && !links.sheetPublic.includes('ID_FISIER_MISU')) {
+        const sl = document.getElementById('sheet-link');
+        sl.href = links.sheetPublic;
+        sl.style.display = 'inline';
+      }
+
+      const genTime = data.generatedAt ? new Date(data.generatedAt).toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
+      document.getElementById('sync-foot').textContent = 'Actualizat live ' + genTime + (data.stale ? ' (cache)' : '');
+    }
+
+    async function refreshData(manual) {
+      try {
+        const res = await fetch('/api/status' + (manual ? '?refresh=1' : ''), { cache: 'no-store' });
+        const json = await res.json();
+        if (json && json.ok) {
+          renderAll(json);
+        } else {
+          document.getElementById('sync-foot').textContent = 'Eroare sincronizare: ' + (json && json.reason ? json.reason : 'necunoscută');
+        }
+      } catch (e) {
+        document.getElementById('sync-foot').textContent = 'Offline / Reîncerc...';
+      }
+    }
+
+    refreshData(false);
+    setInterval(() => refreshData(false), 30000);
+  </script>
+</body>
+</html>
