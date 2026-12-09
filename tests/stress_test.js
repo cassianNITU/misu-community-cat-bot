@@ -1061,6 +1061,8 @@ runTest('22. Revolut notification auto-sync: WEBHOOK_SECRET guard, cat filter, c
     dedicatedCard: true
   }, { secret: 'rev-sec' });
   assert(cardForce.ok === true && cardForce.suma_ron === -1.5 && cardForce.sold_ron === 0, 'dedicatedCard bypass must still work in strict mode -> 0 RON');
+  assert(env.ctx.normalizePaymentSource_('din piggy bank') === 'Buget_Bloc', 'piggy bank must normalize to Buget_Bloc');
+  assert(env.ctx.hasRelevantKeywords_('Vreau detalii despre piggy bank-ul lui Mișu pentru hrană'), 'piggy bank keyword must be recognized');
 });
 
 if (failures.length > 0) {

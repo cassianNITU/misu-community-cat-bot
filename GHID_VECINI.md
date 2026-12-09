@@ -52,7 +52,7 @@ Mișu înregistrează o masă **doar când confirmi clar că i-ai dat deja** (nu
 - **Ai donat sau ai cumpărat ceva:**
   - *„Mișu, am trimis 50 lei pe Revolut.”* *(donațiile raportate stau în așteptare până le confirmă trezorierul, pentru acuratețe)*
   - *„Mișu, am cumpărat 2 kg de bobițe din banii mei.”*
-  - *(Doar trezorierul autorizat poate scădea cheltuieli din pușculița / Group Pocket-ul lui Mișu — ex. „Mișu, am luat bobițe cu 45 lei din pușculița lui Mișu”.)*
+  - *(Doar trezorierul autorizat poate scădea cheltuieli din pușculița / piggy bank-ul / Group Pocket-ul lui Mișu — ex. „Mișu, am luat bobițe cu 45 lei din piggy bank / pușculița lui Mișu”.)*
 
 ---
 

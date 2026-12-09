@@ -96,7 +96,7 @@ const DOMAIN_KEYWORDS = [
   'ce face', 'pe unde', 'unde e',
   'plecat', 'plimbare', 'intors', 'venit', 'aparut', 'disparut', 'hoinar', 'cartier', 'vecini',
   'usa', 'pres', 'lipseste', 'absent', 'prezent', 'acasa', 'afara', 'away', 'back', 'wandering', 'returned',
-  'pocket', 'invite', 'invitatie', 'invita', 'revtag', 'acces'
+  'pocket', 'invite', 'invitatie', 'invita', 'revtag', 'acces', 'piggy', 'piggybank'
 ];
 
 // ============================================================================
@@ -827,7 +827,7 @@ function buildCompactSystemPrompt_(cfg, snapshot, incoming, esteAutorizat, lang,
     '5) STATUS_PREZENTA: set actiune_confirmata=true when neighbor reports Mișu is away/wandering (plecat, la plimbare, nu e la scară, nu l-am văzut, a ieșit, e hoinar, prin cartier -> prezent=false) or back (s-a întors, a apărut, e la ușă, pe preș, a venit -> prezent=true). For questions ("unde e?", "e plecat?"), set actiune_confirmata=false.',
     '6) Use intent="GHID" if user asks for the neighbor guide/tutorial/instructions link, or intent="AJUTOR" if user asks for a list of commands/what Mișu can do.',
     '7) PHOTOS: If an image is attached, set pisica_detectata=true if you see a cat/kitten, cat food bowl, or vet/pet care item. If ExplicitMentionOrReply=false (unmentioned group photo) and the photo is NOT about a cat/cat food/vet care (e.g. parking, utility bill, meme, random people), return {"intent":"IGNORE","pisica_detectata":false,"reply":""}. Never log HRANIRE/CUMPARATURA from a captionless photo unless clearly a pet receipt with caption.',
-    '8) Use intent="CERERE_POCKET" when user asks to join or requests an invite to Mișu\'s Revolut Group Pocket (e.g. "vreau invitație în Group Pocket", "adaugă-mă în pocket", "cum intru în group pocket").',
+    '8) Use intent="CERERE_POCKET" when user asks to join or requests an invite to Mișu\'s Revolut Group Pocket / piggy bank (e.g. "vreau invitație în Group Pocket", "adaugă-mă în pocket", "cum intru în piggy bank").',
     'State: ' + JSON.stringify(snapshot)
   ].join('\n');
 }
@@ -2379,7 +2379,7 @@ function sendExternalMessage_(chatId, text) {
 
 function normalizePaymentSource_(val) {
   const s = stripDiacritics_(String(val || '').toLowerCase());
-  if (s.indexOf('buget') !== -1 || s.indexOf('pusculit') !== -1 || s.indexOf('pocket') !== -1 || s.indexOf('fond') !== -1 || s.indexOf('comun') !== -1 || s.indexOf('misu') !== -1 || s.indexOf('bloc') !== -1 || s.indexOf('shared') !== -1) {
+  if (s.indexOf('buget') !== -1 || s.indexOf('pusculit') !== -1 || s.indexOf('piggy') !== -1 || s.indexOf('pocket') !== -1 || s.indexOf('fond') !== -1 || s.indexOf('comun') !== -1 || s.indexOf('misu') !== -1 || s.indexOf('bloc') !== -1 || s.indexOf('shared') !== -1) {
     return 'Buget_Bloc';
   }
   if (s.indexOf('propri') !== -1 || s.indexOf('personal') !== -1 || s.indexOf('buzunar') !== -1 || s.indexOf('de la mine') !== -1 || s.indexOf('meu') !== -1 || s.indexOf('own') !== -1) {
