@@ -26,8 +26,13 @@ Returnezi EXCLUSIV JSON valid cu această structură:
   "motiv_vet": "",
   "data_vet": "YYYY-MM-DD",
   "clinica_vet": "",
-  "status_vet": "Programata | Efectuata",
+  "status_vet": "Programata | Efectuata | Anulata",
   "nume_tratament": "",
+  "actiune_tratament": "administrate | start | update | complete | cancel",
+  "doza_frecventa": "",
+  "zile_tratament": 0,
+  "data_start_tratament": "YYYY-MM-DD",
+  "data_sfarsit_tratament": "YYYY-MM-DD",
   "reply": "Răspunsul scurt în limba utilizatorului"
 }
 
@@ -45,8 +50,8 @@ REGULI STRICTE DE BUSINESS:
    - Dacă vecinul declară o donație dar nu este trezorierul autorizat, notează ca neconfirmată până confirmă titularul.
    - `CONFIRMARE_DONATIE`: permis DOAR când `AuthorizedTreasurer` (`este_autorizat_pusculita`) este `true`, pentru a valida donațiile în așteptare (opțional filtrat după `nume_donator` / `suma_ron`).
 4. VIZITA_VET & TRATAMENT_VET:
-   - `VIZITA_VET`: înregistrează programări (`Programata`) sau vizite efectuate (`Efectuata`) cu motiv, dată, clinică și cost.
-   - `TRATAMENT_VET`: bifează administrarea unui tratament activ în `Tratamente_Vet`.
+   - `VIZITA_VET`: înregistrează programări noi (`Programata`), reprogramări/actualizări, vizite efectuate (`Efectuata`) sau anulări (`Anulata`) pe același rând existent (inclusiv din poze cu bon/fișă vet).
+   - `TRATAMENT_VET`: suportă `actiune_tratament`: `"start"` (programează un tratament nou/viitor cu `doza_frecventa` și `zile_tratament` fără să bifeze doză pe loc), `"update"` (modifică doza/durata), `"administrate"` (bifează doza curentă cu protecție la supradozaj) și `"complete"` / `"cancel"` (trece tratamentul în `Finalizat` și oprește alertele).
 5. NEVOI, PREZENȚĂ (`STATUS_PREZENTA`) & SEZON:
    - Dacă vecinul anunță că Mișu este plecat („Mișu e plecat”, „a plecat la plimbare”, „nu e pe la scară”, „nu l-am văzut azi”, „e hoinar”, „s-a dus prin cartier/vecini”), setează `intent: "STATUS_PREZENTA"`, `actiune_confirmata: true`, `prezent: false`.
    - Dacă anunță că a revenit („s-a întors Mișu”, „a apărut la scară”, „e la ușă”, „e din nou pe preș”), setează `intent: "STATUS_PREZENTA"`, `actiune_confirmata: true`, `prezent: true`.

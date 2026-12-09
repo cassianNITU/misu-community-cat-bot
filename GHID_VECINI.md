@@ -72,11 +72,14 @@ Fiind pisoi comunitar, Mișu mai pleacă prin cartier. Ca să nu trimită alerte
 ---
 
 ### 🏥 Veterinar & Tratamente
-- **Programare sau vizită efectuată:**
-  - *„Mișu, am programat vet mâine pentru vaccin.”*
-  - *„Mișu, am fost la veterinar azi, control ok.”*
-- **Bifare tratament zilnic:**
-  - *„Mișu, i-am pus picăturile azi.”* / *„I-am dat pastila de deparazitare.”*
+- **Programare, actualizare, finalizare sau anulare:**
+  - *„Mișu, am programat vet mâine pentru vaccin la VetPlus.”*
+  - *„Mișu, am mutat programarea la vet pe vineri.”* / *„Anulează vizita la vet.”*
+  - *„Mișu, am fost la veterinar azi pentru vaccin, a costat 120 lei.”* *(actualizează automat aceeași programare în `Efectuata`, sau trimite poza bonului/rețetei: „Mișu, uite bonul de la vet”)*
+- **Programare tratament nou, doză, bifare și oprire:**
+  - *„Mișu, trebuie să ia antibiotic 7 zile de mâine, la 12h.”* *(programează și trimite pre-alerte când începe)*
+  - *„Mișu, i-am pus picăturile azi.”* *(dacă cineva i-a dat deja recent, botul avertizează ca să nu îi dați dublu!)*
+  - *„Mișu, prelungește tratamentul încă 3 zile.”* / *„Am terminat tratamentul cu picături.”* *(oprește alertele)*
 
 ---
 
@@ -91,7 +94,7 @@ Pe lângă răspunsurile la mesaje, Mișu poate trimite automat alerte pe grup c
 2. **Stoc mic de hrană:** Anunță când rezervele din casă ajung la **≤ 5 plicuri** sau **≤ 1 kg bobițe** *(și adaugă o notă scurtă și după ultima masă din casă)*.
 3. **Pușculiță la `0 RON`:** Reamintește discret cu link-ul Revolut dacă bugetul comun s-a epuizat.
 4. **Programări la veterinar:** Amintește cu **2 zile înainte** (și până la 2 zile după data programată) cât timp vizita apare `Programata`.
-5. **Tratamente zilnice active:** Dacă are un tratament `Activ` nebifat în ziua respectivă, trimite un reminder *(pauzat automat cât timp e **Plecat**)*.
+5. **Tratamente programate și active:** dacă urmează să înceapă un tratament (cu `1–2` zile înainte) sau există doze scadente azi (`Zilnic`, `la 12h` etc.) până la `Data_Sfarsit`, trimite reminder automat *(pauzat cât timp e **Plecat**, și se oprește imediat când spuneți că s-a finalizat)*.
 6. **Atenționări de sezon (`Iarna` / `Canicula` / `Primavara_Purici`):** Când este activ un sezon special, reamintește să verificăm apa și adăpostul.
 
 ---

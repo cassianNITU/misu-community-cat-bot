@@ -469,7 +469,7 @@ runTest('8. VIZITA_VET & TRATAMENT_VET lifecycle', () => {
     intent: 'TRATAMENT_VET', actiune_confirmata: true, nume_tratament: 'Picaturi ochi', reply: 'Bifat!'
   }));
   env.post({ text: 'I-am pus picăturile în ochi', senderId: '0712345678', senderName: 'Ana', isGroup: false });
-  env.advanceMinutes(60);
+  env.advanceHours(24);
   env.post({ text: 'I-am pus din nou picaturile', senderId: '0722222222', senderName: 'Vlad', isGroup: false });
   assert(env.ss.getSheetByName('Tratamente_Vet').getLastRow() === 2, 'Existing active treatment updated, not duplicated');
   assert(env.ss.getSheetByName('Tratamente_Vet').getRange(2, 7).getValues()[0][0] === 'Vlad', 'Last admin should be Vlad');
@@ -1170,8 +1170,100 @@ runTest('24. Chat & photo stock updates (anyone) + live corrections for stock & 
   assert(lastFeedRow[3] === 'Conserva' && lastFeedRow[5] === 'Bani_Proprii', 'Jurnal_Hranire row must be updated in place');
 });
 
+runTest('25. Full vet & treatment lifecycle: in-place visit updates, future pre-alerts, 12h schedule, anti-overdose & Finalizat', () => {
+  const env = createGasEnv({ startTime: '2026-12-08T09:00:00' });
+  env.ctx.setupSheets();
+
+  // Keep stock & balance healthy so only vet/treatment alerts trigger
+  env.ctx.logDonationEntry_(env.ss, {
+    senderId: '40700000000', senderName: 'Ion', tipMiscare: 'Donatie', sumaRon: 300, sursaPlata: 'Revolut', autorizat: true, confirmat: true
+  });
+  env.ctx.handleConfirmedFeeding_(env.ss, env.ctx.loadConfig_(env.ss), {
+    senderId: '0711111111', senderName: 'Ana', foodType: 'Plicuri', quantity: 1, paymentSource: 'Bani_Proprii', channel: 'Chat'
+  });
+
+  // 1) Schedule vet visit -> reschedule -> complete in place (still 1 row in Vizite_Vet!) -> deducts Buget_Bloc once
+  env.setGeminiResponder(() => ({
+    intent: 'VIZITA_VET', actiune_confirmata: true, motiv_vet: 'Vaccin anual', data_vet: '2026-12-10', clinica_vet: 'VetPlus', status_vet: 'Programata', suma_ron: 100
+  }));
+  env.post({ text: 'Mișu, am programat vaccin anual pe 10 decembrie la VetPlus', senderId: '0700000000', senderName: 'Ion', isGroup: true });
+  assert(env.ss.getSheetByName('Vizite_Vet').getLastRow() === 2, 'Should create 1 scheduled row');
+
+  // Reschedule same visit to 2026-12-11
+  env.setGeminiResponder(() => ({
+    intent: 'VIZITA_VET', actiune_confirmata: true, motiv_vet: 'Vaccin anual', data_vet: '2026-12-11', status_vet: 'Programata'
+  }));
+  env.post({ text: 'Mișu, am mutat vaccinul pe 11 decembrie', senderId: '0700000000', senderName: 'Ion', isGroup: true });
+  assert(env.ss.getSheetByName('Vizite_Vet').getLastRow() === 2, 'Reschedule must update in place, not duplicate');
+  assert(env.ss.getSheetByName('Vizite_Vet').getRange(2, 2).getValues()[0][0] === '2026-12-11', 'Date updated to 2026-12-11');
+
+  // Complete visit with final cost 120 RON -> same single row becomes Efectuata, balance 300 -> 180
+  env.setGeminiResponder(() => ({
+    intent: 'VIZITA_VET', actiune_confirmata: true, motiv_vet: 'Vaccin anual', status_vet: 'Efectuata', suma_ron: 120, sursa_plata: 'Buget_Bloc'
+  }));
+  env.post({ text: 'Mișu, am făcut vaccinul azi, a costat 120 lei din pușculița lui Mișu', senderId: '0700000000', senderName: 'Ion', isGroup: true });
+  assert(env.ss.getSheetByName('Vizite_Vet').getLastRow() === 2, 'Completing visit must reuse same row');
+  assert(env.ss.getSheetByName('Vizite_Vet').getRange(2, 7).getValues()[0][0] === 'Efectuata', 'Visit status must become Efectuata');
+  assert(env.ctx.getPiggyBankBalance_(env.ss) === 180, 'Completed Buget_Bloc vet visit must deduct 120 RON (300 -> 180)');
+
+  // Cancel a newly scheduled visit in place
+  env.setGeminiResponder(() => ({
+    intent: 'VIZITA_VET', actiune_confirmata: true, motiv_vet: 'Control urechi', data_vet: '2026-12-15', status_vet: 'Programata'
+  }));
+  env.post({ text: 'Mișu, programare control urechi pe 15 dec', senderId: '0700000000', senderName: 'Ion', isGroup: true });
+  env.setGeminiResponder(() => ({
+    intent: 'VIZITA_VET', actiune_confirmata: true, motiv_vet: 'Control urechi', status_vet: 'Anulata'
+  }));
+  env.post({ text: 'Mișu, s-a anulat controlul de urechi', senderId: '0700000000', senderName: 'Ion', isGroup: true });
+  assert(env.ss.getSheetByName('Vizite_Vet').getLastRow() === 3 && env.ss.getSheetByName('Vizite_Vet').getRange(3, 7).getValues()[0][0] === 'Anulata', 'Cancelled visit updated in place to Anulata');
+
+  // 2) Schedule future treatment starting TOMORROW (2026-12-09) for 5 days, every 12h
+  env.setGeminiResponder(() => ({
+    intent: 'TRATAMENT_VET', actiune_confirmata: true, nume_tratament: 'Antibiotic', actiune_tratament: 'start', doza_frecventa: 'la 12h', zile_tratament: 5, data_start_tratament: '2026-12-09'
+  }));
+  const trStartRes = env.post({ text: 'Mișu, trebuie să ia antibiotic 5 zile de mâine, la 12h', senderId: '0711111111', senderName: 'Ana', isGroup: true });
+  assert(trStartRes.reply.includes('Antibiotic') && trStartRes.reply.includes('2026-12-09'), 'Must confirm scheduled treatment: ' + trStartRes.reply);
+  assert(!env.ss.getSheetByName('Tratamente_Vet').getRange(2, 6).getValues()[0][0], 'Future scheduled treatment must NOT mark dose as already given');
+
+  // Pre-alert fires 1 day before start ("Urmează tratament")
+  const preAlert = env.ctx.verificaSiAnuntaPeGrup();
+  assert(preAlert.sent === true && preAlert.message.includes('Urmează tratament') && preAlert.message.includes('Antibiotic'), 'Should send pre-alert before scheduled treatment starts: ' + preAlert.message);
+
+  // Move to start day 2026-12-09T09:00:00 -> snapshot includes treatment, Ana administers dose 1
+  env.setNow('2026-12-09T09:00:00');
+  let capturedSnap = null;
+  env.setGeminiResponder((_, body) => {
+    const sysText = body.system_instruction.parts[0].text;
+    capturedSnap = JSON.parse(sysText.split('State: ').pop());
+    return { intent: 'TRATAMENT_VET', actiune_confirmata: true, nume_tratament: 'Antibiotic', actiune_tratament: 'administrate' };
+  });
+  env.post({ text: 'Mișu, i-am dat antibioticul acum', senderId: '0711111111', senderName: 'Ana', isGroup: true });
+  assert(Array.isArray(capturedSnap.tratamente_active) && capturedSnap.tratamente_active[0].includes('Antibiotic'), 'Snapshot must expose tratamente_active');
+
+  // Anti-overdose: 3 hours later (< 10h safe window for 12h schedule), Vlad tries to dose again -> BLOCKED!
+  env.advanceHours(3);
+  const dupDose = env.post({ text: 'Mișu, i-am dat și eu antibioticul', senderId: '0722222222', senderName: 'Vlad', isGroup: true });
+  assert(dupDose.reply.includes('supradozaj') && env.ss.getSheetByName('Tratamente_Vet').getRange(2, 7).getValues()[0][0] === 'Ana', 'Must warn anti-overdose & keep Ana as last admin: ' + dupDose.reply);
+
+  // +10 hours later (13h total since Ana's 09:00 dose -> >= 12h): due reminder fires for evening dose!
+  env.advanceHours(10); // 22:00 is quiet hours -> check 21:15 instead!
+  env.setNow('2026-12-09T21:15:00');
+  const due12h = env.ctx.verificaSiAnuntaPeGrup();
+  assert(due12h.sent === true && due12h.message.includes('Reminder tratament azi') && due12h.message.includes('Antibiotic'), 'Evening dose reminder must fire after 12h: ' + due12h.message);
+
+  // Complete treatment from chat -> Finalizat, stops future reminders!
+  env.setGeminiResponder(() => ({
+    intent: 'TRATAMENT_VET', actiune_confirmata: true, nume_tratament: 'Antibiotic', actiune_tratament: 'complete'
+  }));
+  const finRes = env.post({ text: 'Mișu, am terminat tratamentul cu antibiotic', senderId: '0711111111', senderName: 'Ana', isGroup: true });
+  assert(finRes.reply.includes('Finalizat') && env.ss.getSheetByName('Tratamente_Vet').getRange(2, 8).getValues()[0][0] === 'Finalizat', 'Treatment must become Finalizat');
+  env.setNow('2026-12-10T10:00:00');
+  const afterDone = env.ctx.verificaSiAnuntaPeGrup();
+  assert(afterDone.sent === false && afterDone.reason === 'nothing_to_announce', 'Completed treatment must stop reminders: ' + JSON.stringify(afterDone));
+});
+
 if (failures.length > 0) {
   console.error('\nTOTAL FAILURES:', failures.length);
   process.exit(1);
 }
-console.log('\nALL 24 STRESS TEST SUITES PASSED!');
+console.log('\nALL 25 STRESS TEST SUITES PASSED!');

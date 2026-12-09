@@ -45,8 +45,12 @@ Mișu only logs a meal when you **confirm it already happened** (not on question
 - **Back:** *"S-a întors Mișu, e la ușă!"* (or logging any confirmed feeding) → automatically resumes normal monitoring.
 
 ### 🏥 Vet & Treatments
-- **Vet visit:** *"Mișu, am programat vet mâine"* / *"Vet visit done today"*.
-- **Daily treatment:** *"Mișu, i-am pus picăturile azi"* / *"Gave his pill today"*.
+- **Schedule, update, complete, or cancel visits (or send receipt/Rx photo):**
+  - *"Mișu, am programat vet mâine pentru vaccin"* / *"Am mutat vizita pe vineri"* / *"Anulează programarea"* / *"Am fost la vaccin azi, 120 lei"* (updates the same row in place).
+- **Schedule, track, update, or finish treatments:**
+  - *"Mișu, antibiotic 7 zile de mâine, la 12h"* (pre-alerts before start and reminds when doses are due).
+  - *"Mișu, i-am pus picăturile azi"* (warns automatically if someone already gave a dose too recently!).
+  - *"Mișu, am terminat tratamentul"* (marks `Finalizat` and stops alerts).
 
 ---
 
@@ -61,7 +65,7 @@ In addition to replying to messages, Mișu can post automatic group reminders wh
 2. **Low food stock:** Alerts when shared stock drops to **≤ 5 pouches** or **≤ 1 kg kibble** *(also appends a brief note after a `Din_Casa` feeding)*.
 3. **Empty piggy bank (`≤ 0 RON`):** Reminds the group with the Revolut donation link and holder.
 4. **Upcoming vet visits:** Reminds starting **2 days before** (and up to 2 days past) while status is `Programata`.
-5. **Active daily treatments:** Reminds if an `Activ` treatment has not been checked off today *(automatically paused while marked **Plecat**)*.
+5. **Upcoming & active treatments:** alerts `1–2` days before a scheduled treatment starts and reminds when doses are due (`Zilnic`, `la 12h`, etc.) through `Data_Sfarsit` *(paused while marked **Plecat**, and stopped once marked `Finalizat`)*.
 6. **Seasonal care (`Iarna` / `Canicula` / `Primavara_Purici`):** When enabled, reminds neighbors to check fresh water and shelter.
 
 ---

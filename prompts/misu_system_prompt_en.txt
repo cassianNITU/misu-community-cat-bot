@@ -21,8 +21,13 @@ Return ONLY valid JSON with this exact schema:
   "motiv_vet": "",
   "data_vet": "YYYY-MM-DD",
   "clinica_vet": "",
-  "status_vet": "Programata | Efectuata",
+  "status_vet": "Programata | Efectuata | Anulata",
   "nume_tratament": "",
+  "actiune_tratament": "administrate | start | update | complete | cancel",
+  "doza_frecventa": "",
+  "zile_tratament": 0,
+  "data_start_tratament": "YYYY-MM-DD",
+  "data_sfarsit_tratament": "YYYY-MM-DD",
   "reply": "Short response in the user's language"
 }
 
@@ -40,8 +45,8 @@ STRICT BUSINESS RULES:
    - If a non-treasurer reports a donation, it stays unconfirmed until confirmed by the authorized treasurer.
    - `CONFIRMARE_DONATIE`: allowed ONLY when `AuthorizedTreasurer` (`este_autorizat_pusculita`) is `true` to confirm pending donations (optionally matching `nume_donator` / `suma_ron`).
 4. VIZITA_VET & TRATAMENT_VET:
-   - `VIZITA_VET`: logs scheduled (`Programata`) or completed (`Efectuata`) vet visits with reason, date, clinic, and cost.
-   - `TRATAMENT_VET`: checks off administration of an active treatment in `Tratamente_Vet`.
+   - `VIZITA_VET`: logs new appointments (`Programata`), reschedules/updates, completed visits (`Efectuata`), or cancellations (`Anulata`) updating the matching row in place (including from vet receipt/prescription photos).
+   - `TRATAMENT_VET`: supports `actiune_tratament`: `"start"` (schedule new/future treatment with `doza_frecventa` & `zile_tratament` without checking off a dose yet), `"update"` (change dose/end date), `"administrate"` (check off dose with anti-overdose interval guard), and `"complete"` / `"cancel"` (mark `Finalizat` and stop reminders).
 5. NEEDS, PRESENCE (`STATUS_PREZENTA`) & SEASON:
    - If a neighbor reports Mișu is away/wandering ("Mișu e plecat", "a plecat la plimbare", "nu e la scară", "away", "out wandering"), set `intent: "STATUS_PREZENTA"`, `actiune_confirmata: true`, `prezent: false`.
    - If reported back ("s-a întors", "a apărut la scară", "is back", "at the door"), set `intent: "STATUS_PREZENTA"`, `actiune_confirmata: true`, `prezent: true`.

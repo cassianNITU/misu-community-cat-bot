@@ -97,7 +97,8 @@ const DOMAIN_KEYWORDS = [
   'plecat', 'plimbare', 'intors', 'venit', 'aparut', 'disparut', 'hoinar', 'cartier', 'vecini',
   'usa', 'pres', 'lipseste', 'absent', 'prezent', 'acasa', 'afara', 'away', 'back', 'wandering', 'returned',
   'pocket', 'invite', 'invitatie', 'invita', 'revtag', 'acces', 'piggy', 'piggybank',
-  'inventar', 'corecteaza', 'corectare', 'corectie', 'modifica', 'seteaza', 'actualizeaza', 'actualizare', 'poza', 'cutia', 'numara'
+  'inventar', 'corecteaza', 'corectare', 'corectie', 'modifica', 'seteaza', 'actualizeaza', 'actualizare', 'poza', 'cutia', 'numara',
+  'anulat', 'anuleaza', 'amana', 'reprogram', 'reteta', 'incheiat'
 ];
 
 // ============================================================================
@@ -820,7 +821,8 @@ function buildCompactSystemPrompt_(cfg, snapshot, incoming, esteAutorizat, lang,
     '"actiune_confirmata":boolean,"prezent":boolean,"pisica_detectata":boolean,"tip_hrana":"Plicuri|Bobite_Kg|Pateu|Conserva|Apa|Altceva","cantitate":number,',
     '"mod_stoc":"set|add|subtract","articole_stoc":[{"tip_hrana":string,"cantitate":number,"mod_stoc":"set|add|subtract"}],',
     '"sursa_plata":"Din_Casa|Bani_Proprii|Buget_Bloc","suma_ron":number,"nume_donator":string,',
-    '"motiv_vet":string,"data_vet":string,"clinica_vet":string,"status_vet":"Programata|Efectuata","nume_tratament":string}',
+    '"motiv_vet":string,"data_vet":string,"clinica_vet":string,"status_vet":"Programata|Efectuata|Anulata",',
+    '"nume_tratament":string,"actiune_tratament":"administrate|start|update|complete|cancel","doza_frecventa":string,"zile_tratament":number,"data_start_tratament":string,"data_sfarsit_tratament":string}',
     'Rules:',
     '1) HRANIRE: set actiune_confirmata=true ONLY if user explicitly confirms Mișu was ALREADY fed (never for questions/guesses like "did he eat?").',
     '2) 3 payment sources: Din_Casa (ONLY if user explicitly mentions shared stock: din stoc, din rezerva, cutia de pe scară, din casă), Bani_Proprii (DEFAULT if stock or piggy bank is NOT mentioned, or brought from home / de acasă / din banii mei), Buget_Bloc (from Mișu\'s piggy bank / Group Pocket / pușculița lui Mișu).',
@@ -832,6 +834,7 @@ function buildCompactSystemPrompt_(cfg, snapshot, incoming, esteAutorizat, lang,
     '8) Use intent="CERERE_POCKET" when user asks to join or requests an invite to Mișu\'s Revolut Group Pocket / piggy bank (e.g. "vreau invitație în Group Pocket", "adaugă-mă în pocket", "cum intru în piggy bank").',
     '9) ACTUALIZARE_STOC: Any neighbor may set, add, or subtract food stock in Stoc_Hrana (including counting pouches/bags/cans from a photo with mention/caption). Use mod_stoc="set" for inventory totals ("mai sunt 4 plicuri", "corectează la 6 plicuri", photo stock counts) and "add"/"subtract" for adding/removing. Fill articole_stoc (or tip_hrana+cantitate) and clearly state updated numbers so the user can correct them.',
     '10) CORECTARE_HRANIRE: When user corrects a recent feeding entry ("scuze, era pateu", "erau 2 plicuri", "am adus de acasă, nu din stoc"), set actiune_confirmata=true and return only corrected fields (tip_hrana, cantitate, sursa_plata).',
+    '11) VIZITA_VET & TRATAMENT_VET: Extract vet/treatment details from chat OR vet receipt/prescription photos. For VIZITA_VET use status_vet="Programata" (new or reschedule), "Efectuata", or "Anulata". For TRATAMENT_VET set actiune_tratament: "start" (schedule future/new treatment without giving a dose yet), "update" (change dose/duration), "administrate" (dose given now), or "complete"/"cancel" (finish treatment).',
     'State: ' + JSON.stringify(snapshot)
   ].join('\n');
 }
@@ -975,17 +978,20 @@ function executeActionAndBuildReply_(ss, cfg, incoming, ai, esteAutorizat, lang)
 
     if (intent === 'VIZITA_VET') {
       if (ai.actiune_confirmata) {
-        const sursa = normalizePaymentSource_(ai.sursa_plata);
+        const sursa = ai.sursa_plata ? normalizePaymentSource_(ai.sursa_plata) : 'Bani_Proprii';
         const suma = Math.abs(toNumber_(ai.suma_ron, 0));
+        const statusVet = /^(efectuata?|finalizata?|completed|done)$/i.test(stripDiacritics_(String(ai.status_vet || '')))
+          ? 'Efectuata'
+          : (/^(anulata?|cancelled|canceled)$/i.test(stripDiacritics_(String(ai.status_vet || ''))) ? 'Anulata' : 'Programata');
         const res = logVetVisit_(ss, {
-          dataProgramata: ai.data_vet || formatDate_(new Date()),
-          motiv: ai.motiv_vet || incoming.text.slice(0, 100),
+          dataProgramata: ai.data_vet || '',
+          motiv: ai.motiv_vet || '',
           clinica: ai.clinica_vet || '',
-          costEstimativ: ai.status_vet === 'Programata' ? suma : 0,
-          costFinal: ai.status_vet === 'Efectuata' ? suma : 0,
-          status: ai.status_vet === 'Efectuata' ? 'Efectuata' : 'Programata',
+          costEstimativ: statusVet === 'Programata' ? suma : 0,
+          costFinal: statusVet === 'Efectuata' ? suma : 0,
+          status: statusVet,
           responsabil: incoming.senderName,
-          observatii: 'Sursa: ' + sursa,
+          observatii: incoming.text.slice(0, 100),
           sursaPlata: sursa,
           autorizat: esteAutorizat,
           senderId: incoming.senderId
@@ -995,15 +1001,54 @@ function executeActionAndBuildReply_(ss, cfg, incoming, ai, esteAutorizat, lang)
             ? `Vet visit saved, but only ${cfg.titular_revolut} can deduct the cost from Mișu's piggy bank.`
             : `Vizita vet a fost salvată, dar doar ${cfg.titular_revolut} poate scădea costul din pușculița lui Mișu.`;
         }
+        if (ai.reply) return ai.reply;
+        return lang === 'en'
+          ? `Vet visit (${res.id}) ${res.updated ? 'updated' : 'saved'} as ${res.status}.`
+          : `Vizita vet (${res.id}) a fost ${res.updated ? 'actualizată' : 'înregistrată'} cu status ${res.status}.`;
       }
-      return ai.reply || (lang === 'en' ? 'Vet visit updated in Vizite_Vet.' : 'Vizita la veterinar a fost înregistrată în Vizite_Vet.');
+      return ai.reply || (lang === 'en' ? 'Checked Vizite_Vet.' : 'Am verificat programările din Vizite_Vet.');
     }
 
     if (intent === 'TRATAMENT_VET') {
       if (ai.actiune_confirmata) {
-        checkOffVetTreatment_(ss, ai.nume_tratament || incoming.text.slice(0, 60), incoming.senderName, incoming.text.slice(0, 100));
+        const trRes = manageVetTreatment_(ss, {
+          treatmentName: ai.nume_tratament || incoming.text.slice(0, 60),
+          action: ai.actiune_tratament || 'administrate',
+          doseFreq: ai.doza_frecventa || '',
+          durationDays: toNumber_(ai.zile_tratament, 0),
+          startDateStr: ai.data_start_tratament || ai.data_vet || '',
+          endDateStr: ai.data_sfarsit_tratament || '',
+          statusRaw: ai.status_tratament || '',
+          adminName: incoming.senderName,
+          notes: incoming.text.slice(0, 100),
+          forceOverride: /\b(corecteaza|fortat|override|sigur)\b/i.test(stripDiacritics_(incoming.text))
+        });
+        if (trRes.duplicateDose) {
+          return lang === 'en'
+            ? `Careful! ${trRes.lastBy} already gave "${trRes.treatmentName}" (${trRes.lastTimeStr}). Skipped double dose!`
+            : `Atenție! ${trRes.lastBy} i-a administrat deja „${trRes.treatmentName}” (${trRes.lastTimeStr}). Nu am mai notat încă o doză ca să evităm supradozajul!`;
+        }
+        if (trRes.notFound) {
+          return lang === 'en'
+            ? `I couldn't find an active treatment matching "${trRes.treatmentName}".`
+            : `Nu am găsit niciun tratament activ pentru „${trRes.treatmentName}”.`;
+        }
+        if (ai.reply) return ai.reply;
+        if (trRes.action === 'complete') {
+          return lang === 'en'
+            ? `Treatment "${trRes.treatmentName}" marked Finalizat — reminders stopped.`
+            : `Tratamentul „${trRes.treatmentName}” a fost marcat Finalizat — am oprit alertele.`;
+        }
+        if (trRes.action === 'start' || trRes.action === 'update') {
+          return lang === 'en'
+            ? `Treatment "${trRes.treatmentName}" scheduled/updated (${trRes.doseFreq}, start ${trRes.startDate}).`
+            : `Tratamentul „${trRes.treatmentName}” a fost ${trRes.updated ? 'actualizat' : 'programat'} (${trRes.doseFreq}, start ${trRes.startDate}).`;
+        }
+        return lang === 'en'
+          ? `Checked off dose for "${trRes.treatmentName}" in Tratamente_Vet!`
+          : `Am bifat doza pentru „${trRes.treatmentName}” în Tratamente_Vet!`;
       }
-      return ai.reply || (lang === 'en' ? 'Vet treatment checked off!' : 'Tratamentul a fost bifat în Tratamente_Vet!');
+      return ai.reply || (lang === 'en' ? 'Checked Tratamente_Vet.' : 'Am verificat tratamentele din Tratamente_Vet.');
     }
 
     if (intent === 'STATUS_PREZENTA') {
@@ -1190,22 +1235,69 @@ function logDonationEntry_(ss, entry) {
 
 function logVetVisit_(ss, visit) {
   const vetSheet = ss.getSheetByName(SHEET_TABS.VIZITE_VET);
-  const id = 'VET-' + Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Europe/Bucharest', 'yyyyMMdd-HHmmss');
-  vetSheet.appendRow([
-    id,
-    visit.dataProgramata,
-    visit.motiv,
-    visit.clinica || '',
-    visit.costEstimativ || 0,
-    visit.costFinal || 0,
-    visit.status || 'Programata',
-    visit.responsabil,
-    visit.observatii || ''
-  ]);
+  const now = new Date();
+  const targetStatus = visit.status || 'Programata';
+  const normMotiv = stripDiacritics_(String(visit.motiv || '').toLowerCase()).trim();
+  const normClinic = stripDiacritics_(String(visit.clinica || '').toLowerCase()).trim();
 
-  if (visit.status === 'Efectuata' && visit.costFinal > 0 && visit.sursaPlata === 'Buget_Bloc') {
+  // Try to match an existing Programata visit to update in place (prevent duplicate rows)
+  let matchRowIdx = -1;
+  if (vetSheet.getLastRow() > 1) {
+    const data = vetSheet.getDataRange().getValues();
+    let latestProgramataIdx = -1;
+    let programataCount = 0;
+    for (let r = data.length - 1; r >= 1; r--) {
+      if (String(data[r][6]) !== 'Programata') continue;
+      programataCount++;
+      if (latestProgramataIdx === -1) latestProgramataIdx = r;
+      const rowMotiv = stripDiacritics_(String(data[r][2] || '').toLowerCase());
+      const rowClinic = stripDiacritics_(String(data[r][3] || '').toLowerCase());
+      const motivOverlap = normMotiv && rowMotiv && (rowMotiv.indexOf(normMotiv) !== -1 || normMotiv.indexOf(rowMotiv) !== -1);
+      const clinicOverlap = normClinic && rowClinic && (rowClinic.indexOf(normClinic) !== -1 || normClinic.indexOf(rowClinic) !== -1);
+      if (motivOverlap || clinicOverlap) {
+        matchRowIdx = r;
+        break;
+      }
+    }
+    if (matchRowIdx === -1 && latestProgramataIdx !== -1 && (targetStatus !== 'Programata' || programataCount === 1)) {
+      matchRowIdx = latestProgramataIdx;
+    }
+  }
+
+  let id = '';
+  let updated = false;
+  if (matchRowIdx !== -1) {
+    const existing = vetSheet.getDataRange().getValues()[matchRowIdx];
+    id = String(existing[0]);
+    const finalDate = visit.dataProgramata || existing[1] || formatDate_(now);
+    const finalMotiv = visit.motiv || existing[2] || 'Vizită vet';
+    const finalClinic = visit.clinica || existing[3] || '';
+    const finalEst = targetStatus === 'Programata' && visit.costEstimativ > 0 ? visit.costEstimativ : (existing[4] || 0);
+    const finalCost = targetStatus === 'Efectuata' ? (visit.costFinal || existing[4] || 0) : (existing[5] || 0);
+    const finalResp = visit.responsabil || existing[7] || '';
+    const finalObs = visit.observatii || existing[8] || '';
+    vetSheet.getRange(matchRowIdx + 1, 2, 1, 8).setValues([[
+      finalDate, finalMotiv, finalClinic, finalEst, finalCost, targetStatus, finalResp, finalObs
+    ]]);
+    updated = true;
+  } else {
+    id = 'VET-' + Utilities.formatDate(now, Session.getScriptTimeZone() || 'Europe/Bucharest', 'yyyyMMdd-HHmmss');
+    vetSheet.appendRow([
+      id,
+      visit.dataProgramata || formatDate_(now),
+      visit.motiv || visit.observatii || 'Vizită vet',
+      visit.clinica || '',
+      visit.costEstimativ || 0,
+      visit.costFinal || 0,
+      targetStatus,
+      visit.responsabil,
+      visit.observatii || ''
+    ]);
+  }
+
+  if (targetStatus === 'Efectuata' && visit.costFinal > 0 && visit.sursaPlata === 'Buget_Bloc') {
     if (!visit.autorizat) {
-      return { rejectedUnauthorized: true, id: id };
+      return { rejectedUnauthorized: true, id: id, updated: updated, status: targetStatus };
     }
     logDonationEntry_(ss, {
       senderId: visit.senderId,
@@ -1215,33 +1307,130 @@ function logVetVisit_(ss, visit) {
       sursaPlata: 'Buget_Bloc',
       autorizat: true,
       confirmat: true,
-      descriere: 'Vizită vet ' + id + ': ' + visit.motiv
+      descriere: 'Vizită vet ' + id + ': ' + (visit.motiv || 'Cabinet')
     });
   }
-  return { rejectedUnauthorized: false, id: id };
+  return { rejectedUnauthorized: false, id: id, updated: updated, status: targetStatus };
+}
+
+function parseTreatmentIntervalHours_(doseFreq) {
+  const s = stripDiacritics_(String(doseFreq || '').toLowerCase());
+  const hMatch = s.match(/la\s*(\d+)\s*h/);
+  if (hMatch) {
+    const h = parseInt(hMatch[1], 10);
+    if (h > 0) return { alertHours: h, minSafeHours: Math.max(1, h - 2), dailyCalCheck: h >= 20 };
+  }
+  if (/3\s*\/\s*zi|de\s*3\s*ori|3x/.test(s)) return { alertHours: 8, minSafeHours: 6, dailyCalCheck: false };
+  if (/2\s*\/\s*zi|de\s*2\s*ori|2x/.test(s)) return { alertHours: 12, minSafeHours: 10, dailyCalCheck: false };
+  if (/saptaman|7\s*zile|1\s*\/\s*sapt/.test(s)) return { alertHours: 168, minSafeHours: 120, dailyCalCheck: false };
+  return { alertHours: 24, minSafeHours: 18, dailyCalCheck: true };
+}
+
+function manageVetTreatment_(ss, opts) {
+  const trSheet = ss.getSheetByName(SHEET_TABS.TRATAMENTE_VET);
+  const data = trSheet.getDataRange().getValues();
+  const targetNorm = stripDiacritics_(String(opts.treatmentName || '').toLowerCase()).trim();
+  const now = new Date();
+  const todayStr = formatDate_(now);
+
+  let action = String(opts.action || 'administrate').toLowerCase().trim();
+  const stRaw = stripDiacritics_(String(opts.statusRaw || '').toLowerCase());
+  if (stRaw === 'finalizat' || stRaw === 'incheiat' || stRaw === 'terminat' || action === 'finish' || action === 'stop' || action === 'cancel') {
+    action = 'complete';
+  }
+
+  let matchIdx = -1;
+  let singleActiveIdx = -1;
+  let activeCount = 0;
+  for (let r = 1; r < data.length; r++) {
+    if (String(data[r][7] || '').toLowerCase() !== 'activ') continue;
+    activeCount++;
+    if (singleActiveIdx === -1) singleActiveIdx = r;
+    const rowName = stripDiacritics_(String(data[r][1] || '').toLowerCase()).trim();
+    if (
+      targetNorm === 'tratament activ' ||
+      (targetNorm && rowName && (rowName.indexOf(targetNorm) !== -1 || targetNorm.indexOf(rowName) !== -1))
+    ) {
+      matchIdx = r;
+      break;
+    }
+  }
+  if (matchIdx === -1 && activeCount === 1 && (action === 'complete' || action === 'update' || !targetNorm)) {
+    matchIdx = singleActiveIdx;
+  }
+
+  const startDate = opts.startDateStr || todayStr;
+  let endDate = opts.endDateStr || '';
+  if (!endDate && opts.durationDays > 0) {
+    const baseStart = parseDate_(startDate) || now;
+    endDate = formatDate_(new Date(baseStart.getTime() + opts.durationDays * 86400000));
+  }
+
+  if (action === 'complete') {
+    if (matchIdx === -1) {
+      return { notFound: true, treatmentName: opts.treatmentName, action: 'complete' };
+    }
+    const existingEnd = parseDate_(data[matchIdx][4]);
+    const finalEnd = (!existingEnd || existingEnd.getTime() > now.getTime()) ? todayStr : data[matchIdx][4];
+    trSheet.getRange(matchIdx + 1, 5).setValue(finalEnd);
+    trSheet.getRange(matchIdx + 1, 8, 1, 2).setValues([['Finalizat', opts.notes || data[matchIdx][8] || 'Finalizat din chat']]);
+    return { action: 'complete', updated: true, treatmentName: String(data[matchIdx][1]) };
+  }
+
+  if (matchIdx !== -1) {
+    const rowName = String(data[matchIdx][1]);
+    const curFreq = String(data[matchIdx][2] || 'Zilnic');
+    const curStart = data[matchIdx][3] ? (parseDate_(data[matchIdx][3]) ? formatDate_(parseDate_(data[matchIdx][3])) : String(data[matchIdx][3])) : todayStr;
+    const curEnd = data[matchIdx][4] ? (parseDate_(data[matchIdx][4]) ? formatDate_(parseDate_(data[matchIdx][4])) : String(data[matchIdx][4])) : '';
+    const nextFreq = opts.doseFreq || curFreq;
+    const nextStart = opts.startDateStr || curStart;
+    const nextEnd = endDate || curEnd;
+
+    if (action === 'update' || action === 'start') {
+      trSheet.getRange(matchIdx + 1, 3, 1, 3).setValues([[nextFreq, nextStart, nextEnd]]);
+      if (opts.notes) trSheet.getRange(matchIdx + 1, 9).setValue(opts.notes);
+      return { action: 'update', updated: true, treatmentName: rowName, doseFreq: nextFreq, startDate: nextStart };
+    }
+
+    // action === 'administrate': check anti-overdose interval
+    const lastAdmin = parseDate_(data[matchIdx][5]);
+    if (lastAdmin && !opts.forceOverride) {
+      const interval = parseTreatmentIntervalHours_(nextFreq);
+      const hoursSince = (now.getTime() - lastAdmin.getTime()) / 3600000;
+      const isTooSoon = interval.dailyCalCheck
+        ? (formatDate_(lastAdmin) === todayStr || hoursSince < interval.minSafeHours)
+        : (hoursSince < interval.minSafeHours);
+      if (isTooSoon) {
+        return {
+          duplicateDose: true,
+          treatmentName: rowName,
+          lastBy: String(data[matchIdx][6] || 'cineva'),
+          lastTimeStr: Utilities.formatDate(lastAdmin, Session.getScriptTimeZone() || 'Europe/Bucharest', 'dd.MM HH:mm')
+        };
+      }
+    }
+
+    trSheet.getRange(matchIdx + 1, 3, 1, 5).setValues([[nextFreq, nextStart, nextEnd, now, opts.adminName]]);
+    if (opts.notes) trSheet.getRange(matchIdx + 1, 9).setValue(opts.notes);
+    return { action: 'administrate', updated: true, treatmentName: rowName, doseFreq: nextFreq, startDate: nextStart };
+  }
+
+  // Create new active treatment row
+  const id = 'TR-' + Utilities.formatDate(now, Session.getScriptTimeZone() || 'Europe/Bucharest', 'yyyyMMdd-HHmmss');
+  const freq = opts.doseFreq || 'Zilnic';
+  const lastGivenVal = action === 'start' || action === 'update' ? '' : now;
+  const lastByVal = action === 'start' || action === 'update' ? '' : opts.adminName;
+  trSheet.appendRow([id, opts.treatmentName || 'Tratament vet', freq, startDate, endDate, lastGivenVal, lastByVal, 'Activ', opts.notes || '']);
+  return { action: action, updated: false, treatmentName: opts.treatmentName || 'Tratament vet', doseFreq: freq, startDate: startDate };
 }
 
 function checkOffVetTreatment_(ss, treatmentName, adminName, notes) {
-  const trSheet = ss.getSheetByName(SHEET_TABS.TRATAMENTE_VET);
-  const data = trSheet.getDataRange().getValues();
-  const targetNorm = stripDiacritics_(treatmentName.toLowerCase());
-  const now = new Date();
-
-  for (let r = 1; r < data.length; r++) {
-    const status = String(data[r][7] || '').toLowerCase();
-    const rowName = stripDiacritics_(String(data[r][1] || '').toLowerCase());
-    if (status === 'activ' && (rowName.indexOf(targetNorm) !== -1 || targetNorm.indexOf(rowName) !== -1 || targetNorm === 'tratament activ')) {
-      trSheet.getRange(r + 1, 6, 1, 2).setValues([[now, adminName]]);
-      if (notes) {
-        trSheet.getRange(r + 1, 9).setValue(notes);
-      }
-      return true;
-    }
-  }
-
-  const id = 'TR-' + Utilities.formatDate(now, Session.getScriptTimeZone() || 'Europe/Bucharest', 'yyyyMMdd-HHmmss');
-  trSheet.appendRow([id, treatmentName, 'Zilnic', formatDate_(now), '', now, adminName, 'Activ', notes || '']);
-  return true;
+  return manageVetTreatment_(ss, {
+    treatmentName: treatmentName,
+    action: 'administrate',
+    adminName: adminName,
+    notes: notes
+  });
 }
 
 function computeStockFeedingDelta_(ss, foodType, quantity) {
@@ -1487,6 +1676,43 @@ function buildStateSnapshot_(ss, cfg, isGroup) {
     snapshot.donatii_neconfirmate = pendingDonations;
   }
 
+  const upcomingVet = [];
+  const vetSheet = ss.getSheetByName(SHEET_TABS.VIZITE_VET);
+  if (vetSheet && vetSheet.getLastRow() > 1) {
+    const vData = vetSheet.getDataRange().getValues();
+    for (let r = 1; r < vData.length; r++) {
+      if (String(vData[r][6]) === 'Programata') {
+        const d = parseDate_(vData[r][1]);
+        upcomingVet.push((d ? formatDate_(d) : String(vData[r][1])) + ': ' + vData[r][2]);
+        if (upcomingVet.length >= 2) break;
+      }
+    }
+  }
+  if (upcomingVet.length > 0) {
+    snapshot.vizite_programate = upcomingVet;
+  }
+
+  const activeTreatments = [];
+  const trSheet = ss.getSheetByName(SHEET_TABS.TRATAMENTE_VET);
+  if (trSheet && trSheet.getLastRow() > 1) {
+    const tData = trSheet.getDataRange().getValues();
+    for (let r = 1; r < tData.length; r++) {
+      if (String(tData[r][7] || '').toLowerCase() === 'activ') {
+        const stD = parseDate_(tData[r][3]);
+        const endD = parseDate_(tData[r][4]);
+        activeTreatments.push(
+          tData[r][1] + ' (' + (tData[r][2] || 'Zilnic') +
+          (stD ? ', start ' + formatDate_(stD) : '') +
+          (endD ? ', până ' + formatDate_(endD) : '') + ')'
+        );
+        if (activeTreatments.length >= 3) break;
+      }
+    }
+  }
+  if (activeTreatments.length > 0) {
+    snapshot.tratamente_active = activeTreatments;
+  }
+
   if (!isGroup || !toBool_(cfg.context_grup_scurt, true)) {
     snapshot.revolut_link = cfg.revolut_link;
     snapshot.titular_revolut = cfg.titular_revolut;
@@ -1562,17 +1788,41 @@ function collectProactiveAlerts_(ss, cfg, now) {
     }
   }
 
-  // Active vet treatments not yet given today (pause while Mișu is marked away)
+  // Active or upcoming vet treatments (pause while Mișu is marked away)
   if (!isAway && toBool_(cfg.alarme_tratament_vet, true)) {
     const trSheet = ss.getSheetByName(SHEET_TABS.TRATAMENTE_VET);
     if (trSheet && trSheet.getLastRow() > 1) {
       const todayStr = formatDate_(now);
+      const todayDay = parseDate_(todayStr);
+      const preavizDays = toNumber_(cfg.zile_preaviz_vet, 2);
       const data = trSheet.getDataRange().getValues();
       for (let r = 1; r < data.length; r++) {
         if (String(data[r][7]).toLowerCase() !== 'activ') continue;
+        const tName = data[r][1];
+        const tFreq = data[r][2] || 'Zilnic';
+        const startD = parseDate_(data[r][3]);
+        const endD = parseDate_(data[r][4]);
+        const startDay = startD ? parseDate_(formatDate_(startD)) : todayDay;
+        const endDay = endD ? parseDate_(formatDate_(endD)) : null;
+
+        if (startDay && todayDay && startDay.getTime() > todayDay.getTime()) {
+          const daysUntilStart = (startDay.getTime() - todayDay.getTime()) / 86400000;
+          if (daysUntilStart <= preavizDays) {
+            alerts.push('Urmează tratament (' + formatDate_(startDay) + '): ' + tName + ' (' + tFreq + ').');
+          }
+          continue;
+        }
+        if (endDay && todayDay && todayDay.getTime() > endDay.getTime()) {
+          continue;
+        }
+
         const lastAdmin = parseDate_(data[r][5]);
-        if (!lastAdmin || formatDate_(lastAdmin) !== todayStr) {
-          alerts.push('Reminder tratament azi: ' + data[r][1] + ' (' + data[r][2] + ').');
+        const interval = parseTreatmentIntervalHours_(tFreq);
+        const isDue = interval.dailyCalCheck
+          ? (!lastAdmin || formatDate_(lastAdmin) !== todayStr)
+          : (!lastAdmin || ((now.getTime() - lastAdmin.getTime()) / 3600000) >= interval.alertHours);
+        if (isDue) {
+          alerts.push('Reminder tratament azi: ' + tName + ' (' + tFreq + ').');
           break;
         }
       }
