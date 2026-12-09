@@ -83,7 +83,9 @@ const DOMAIN_KEYWORDS = [
   'money', 'budget', 'donate', 'bought',
   'stoc', 'provizii', 'nevoie', 'lipsa', 'terminat', 'gol', 'sheet', 'tabel', 'situatie', 'raport', 'status',
   'stock', 'supply', 'need', 'salut', 'buna', 'neata', 'seara', 'hello', 'hi', 'ajutor', 'help',
-  'ce face', 'pe unde', 'unde e'
+  'ce face', 'pe unde', 'unde e',
+  'plecat', 'plimbare', 'intors', 'venit', 'aparut', 'disparut', 'hoinar', 'cartier', 'vecini',
+  'usa', 'pres', 'lipseste', 'absent', 'prezent', 'acasa', 'afara', 'away', 'back', 'wandering', 'returned'
 ];
 
 // ============================================================================
@@ -737,8 +739,8 @@ function buildCompactSystemPrompt_(cfg, snapshot, incoming, esteAutorizat, lang)
     'Understand colloquial Romanian, diminutives, slang, and typos with or without diacritics: mancare/hrana/papa/papica, bobite/bobitze/boabe, conserva/pateu/plic, sominic/somnic/doarme, vet/vetrinar/veterinar/doctor.',
     styleNote,
     'Return ONLY compact single-line valid JSON (omit null/empty/unused fields) with keys:',
-    '{"reply":string,"intent":"HRANIRE|CUMPARATURA|DONATIE|CONFIRMARE_DONATIE|VIZITA_VET|TRATAMENT_VET|STATUS|CHAT",',
-    '"actiune_confirmata":boolean,"tip_hrana":"Plicuri|Bobite_Kg|Apa|Altceva","cantitate":number,',
+    '{"reply":string,"intent":"HRANIRE|CUMPARATURA|DONATIE|CONFIRMARE_DONATIE|VIZITA_VET|TRATAMENT_VET|STATUS_PREZENTA|STATUS|CHAT",',
+    '"actiune_confirmata":boolean,"prezent":boolean,"tip_hrana":"Plicuri|Bobite_Kg|Apa|Altceva","cantitate":number,',
     '"sursa_plata":"Din_Casa|Bani_Proprii|Buget_Bloc","suma_ron":number,"nume_donator":string,',
     '"motiv_vet":string,"data_vet":string,"clinica_vet":string,"status_vet":"Programata|Efectuata","nume_tratament":string}',
     'Rules:',
@@ -746,6 +748,7 @@ function buildCompactSystemPrompt_(cfg, snapshot, incoming, esteAutorizat, lang)
     '2) 3 payment sources: Din_Casa (from building stock), Bani_Proprii (neighbor paid personally), Buget_Bloc (from shared piggy bank).',
     '3) Only AuthorizedTreasurer=' + esteAutorizat + ' can deduct negative suma_ron from Buget_Bloc or use CONFIRMARE_DONATIE.',
     '4) For DONATIE always mention Revolut: ' + cfg.revolut_link + ' (' + cfg.titular_revolut + ').',
+    '5) STATUS_PREZENTA: set actiune_confirmata=true when neighbor reports Mișu is away/wandering (plecat, la plimbare, nu e la scară, nu l-am văzut, a ieșit, e hoinar, prin cartier -> prezent=false) or back (s-a întors, a apărut, e la ușă, pe preș, a venit -> prezent=true). For questions ("unde e?", "e plecat?"), set actiune_confirmata=false.',
     'State: ' + JSON.stringify(snapshot)
   ].join('\n');
 }
@@ -901,6 +904,31 @@ function executeActionAndBuildReply_(ss, cfg, incoming, ai, esteAutorizat, lang)
       return ai.reply || (lang === 'en' ? 'Vet treatment checked off!' : 'Tratamentul a fost bifat în Tratamente_Vet!');
     }
 
+    if (intent === 'STATUS_PREZENTA') {
+      if (ai.actiune_confirmata) {
+        const isBack = ai.prezent !== false;
+        setPresenceState_(isBack, incoming.senderName, incoming.text.slice(0, 100));
+        if (ai.reply) return ai.reply;
+        return isBack
+          ? (lang === 'en'
+            ? 'Purr! Glad Mișu is back at the building — feeding alerts resumed.'
+            : 'Miau! Mă bucur că s-a întors Mișu la scară — am reactivat monitorizarea meselor.')
+          : (lang === 'en'
+            ? 'Got it! Marked Mișu as out wandering — feeding alerts are paused until he returns.'
+            : 'Am înțeles! L-am notat pe Mișu ca plecat la plimbare — pun pauză pe alertele de mâncare până revine.');
+      }
+      if (ai.reply) return ai.reply;
+      const pres = getPresenceState_();
+      if (pres.state === 'Plecat') {
+        return lang === 'en'
+          ? `Mișu was reported out wandering (${pres.timeStr} by ${pres.by}).`
+          : `Mișu a fost raportat plecat la plimbare (${pres.timeStr}, de către ${pres.by}).`;
+      }
+      return lang === 'en'
+        ? 'Mișu is currently marked as present around the building.'
+        : 'Mișu este raportat prezent pe lângă bloc.';
+    }
+
     return ai.reply || buildQuickStatusText_(ss, cfg, lang);
   } finally {
     lock.releaseLock();
@@ -951,6 +979,10 @@ function handleConfirmedFeeding_(ss, cfg, opts) {
     }
     adjustStock_(ss, opts.foodType, delta, opts.senderName);
   }
+
+  // Feeding resumes presence automatically if Mișu was marked away
+  setPresenceState_(true, opts.senderName, 'Hrănit');
+  clearWatchdogAlerted_();
 
   return { duplicate: false, foodType: opts.foodType, paymentSource: opts.paymentSource };
 }
@@ -1166,7 +1198,12 @@ function buildStateSnapshot_(ss, cfg, isGroup) {
   const lastFeed = getLastConfirmedFeeding_(ss);
   const pendingDonations = getPendingDonationsCount_(ss);
 
+  const presence = getPresenceState_();
+
   const snapshot = {
+    prezenta: presence.state === 'Plecat'
+      ? ('Plecat (' + presence.timeStr + ', raportat de ' + presence.by + ')')
+      : 'Prezent',
     sold_pusculita_ron: balance,
     stoc_plicuri: stock.Plicuri || 0,
     stoc_bobite_kg: stock.Bobite_Kg || 0,
@@ -1204,14 +1241,20 @@ function collectProactiveAlerts_(ss, cfg, now) {
   const stock = getStockMap_(ss);
   const balance = getPiggyBankBalance_(ss);
 
-  // Feeding watchdog: alert if Mișu hasn't had a confirmed meal for >= Ore_Alerta_Nehranit
+  const presence = getPresenceState_();
+  const isAway = presence.state === 'Plecat';
+
+  // Feeding watchdog: alert once per feeding episode if Mișu is Present and >= Ore_Alerta_Nehranit
   const maxUnfedHours = toNumber_(cfg.ore_alerta_nehranit, 14);
-  if (maxUnfedHours > 0) {
+  if (!isAway && maxUnfedHours > 0) {
     const lastFeed = getLastConfirmedFeeding_(ss);
     if (lastFeed) {
+      const feedKey = String(lastFeed.date.getTime());
+      const alreadyAlerted = getProp_('WATCHDOG_LAST_FEED_ALERTED_TS', '') === feedKey;
       const hoursSince = (now.getTime() - lastFeed.date.getTime()) / 3600000;
-      if (hoursSince >= maxUnfedHours) {
-        alerts.push('Nu avem nicio hrănire confirmată de ' + Math.floor(hoursSince) + ' ore — verificați dacă a mâncat Mișu!');
+      if (!alreadyAlerted && hoursSince >= maxUnfedHours) {
+        alerts.push('Au trecut ' + Math.floor(hoursSince) + ' ore de la ultima masă confirmată — l-a văzut cineva pe Mișu pe la scară sau e plecat la plimbare?');
+        setProp_('WATCHDOG_LAST_FEED_ALERTED_TS', feedKey);
       }
     }
   }
@@ -1247,8 +1290,8 @@ function collectProactiveAlerts_(ss, cfg, now) {
     }
   }
 
-  // Active vet treatments not yet given today
-  if (toBool_(cfg.alarme_tratament_vet, true)) {
+  // Active vet treatments not yet given today (pause while Mișu is marked away)
+  if (!isAway && toBool_(cfg.alarme_tratament_vet, true)) {
     const trSheet = ss.getSheetByName(SHEET_TABS.TRATAMENTE_VET);
     if (trSheet && trSheet.getLastRow() > 1) {
       const todayStr = formatDate_(now);
@@ -1332,12 +1375,43 @@ function buildQuickStatusText_(ss, cfg, lang) {
   const stock = getStockMap_(ss);
   const balance = getPiggyBankBalance_(ss);
   const lastFeed = getLastConfirmedFeeding_(ss);
+  const pres = getPresenceState_();
   if (lang === 'en') {
+    const presNote = pres.state === 'Plecat' ? ` | Status: Away (${pres.timeStr})` : '';
     return `Piggy bank: ${balance} RON | Stock: ${stock.Plicuri || 0} pouches, ${stock.Bobite_Kg || 0} kg kibble` +
+      presNote +
       (lastFeed ? ` | Last fed: ${lastFeed.timeStr} (${lastFeed.user}).` : '.');
   }
+  const presNote = pres.state === 'Plecat' ? ` | Prezență: Plecat (${pres.timeStr})` : '';
   return `Pușculiță: ${balance} RON | Stoc: ${stock.Plicuri || 0} plicuri, ${stock.Bobite_Kg || 0} kg bobițe` +
+    presNote +
     (lastFeed ? ` | Ultima masă: ${lastFeed.timeStr} (${lastFeed.user}).` : '.');
+}
+
+function getPresenceState_() {
+  const state = getProp_('MISU_PRESENCE_STATE', 'Prezent') === 'Plecat' ? 'Plecat' : 'Prezent';
+  const ts = toNumber_(getProp_('MISU_PRESENCE_TS', '0'), 0);
+  const by = getProp_('MISU_PRESENCE_BY', 'Vecin');
+  const note = getProp_('MISU_PRESENCE_NOTE', '');
+  const timeStr = ts > 0
+    ? Utilities.formatDate(new Date(ts), Session.getScriptTimeZone() || 'Europe/Bucharest', 'yyyy-MM-dd HH:mm')
+    : '';
+  return { state: state, ts: ts, timeStr: timeStr, by: by, note: note };
+}
+
+function setPresenceState_(isPresent, byName, note) {
+  setProp_('MISU_PRESENCE_STATE', isPresent ? 'Prezent' : 'Plecat');
+  setProp_('MISU_PRESENCE_TS', String(new Date().getTime()));
+  setProp_('MISU_PRESENCE_BY', String(byName || 'Vecin'));
+  setProp_('MISU_PRESENCE_NOTE', String(note || ''));
+}
+
+function clearWatchdogAlerted_() {
+  setProp_('WATCHDOG_LAST_FEED_ALERTED_TS', '');
+}
+
+function setProp_(key, val) {
+  PropertiesService.getScriptProperties().setProperty(key, String(val));
 }
 
 // ============================================================================

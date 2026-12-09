@@ -517,20 +517,25 @@ runTest('10. Proactive group alerts: quiet hours, min hours, daily cap, & feedin
   res = env.ctx.verificaSiAnuntaPeGrup();
   assert(res.sent === false && res.reason === 'quiet_hours', '23:30 must be quiet hours');
 
-  // 08:05 next day (~20h since 12:00 meal) -> watchdog fires!
+  // 08:05 next day (~20h since 12:00 meal) -> watchdog fires ONCE per episode!
   env.setNow('2026-12-09T08:05:00');
   res = env.ctx.verificaSiAnuntaPeGrup();
-  assert(res.sent === true && res.message.includes('hrănire confirmată'), 'Watchdog should alert after >=14h: ' + res.message);
+  assert(res.sent === true && res.message.includes('plecat la plimbare'), 'Watchdog should alert after >=14h: ' + res.message);
 
   // +2h (10:05) -> blocked by Min_Ore_Intre_Proactive=6
   env.setNow('2026-12-09T10:05:00');
   res = env.ctx.verificaSiAnuntaPeGrup();
   assert(res.sent === false && res.reason === 'min_ore_intre_proactive_not_elapsed', 'Must respect 6h gap');
 
-  // +6h05m (14:10) -> sends #2
+  // +6h05m (14:10) with healthy stock -> watchdog does NOT spam twice for same meal!
   env.setNow('2026-12-09T14:10:00');
   res = env.ctx.verificaSiAnuntaPeGrup();
-  assert(res.sent === true, '14:10 should send #2');
+  assert(res.sent === false && res.reason === 'nothing_to_announce', 'Watchdog must fire only once per feeding episode');
+
+  // Drop stock below threshold -> sends #2
+  env.ctx.adjustStock_(env.ss, 'Plicuri', -8, 'Test');
+  res = env.ctx.verificaSiAnuntaPeGrup();
+  assert(res.sent === true, '14:10 should send #2 for low stock');
 
   // 21:00 -> blocked by Max_Proactive_Grup_Zi=2
   env.setNow('2026-12-09T21:00:00');
@@ -705,8 +710,41 @@ runTest('15. 0-token HELP shortcut (misu ajutor / comenzi / ce stii sa faci)', (
   assert(vetMsg.intent !== 'HELP' && env.geminiCallCount() === 1, 'Real message containing ajutor must route to Gemini');
 });
 
+runTest('16. STATUS_PREZENTA: Plecat pauses feeding watchdog; HRANIRE or return restores Prezent', () => {
+  const env = createGasEnv({ startTime: '2026-12-08T12:00:00' });
+  env.ctx.setupSheets();
+
+  // Seed meal + healthy budget/stock
+  env.ctx.handleConfirmedFeeding_(env.ss, env.ctx.loadConfig_(env.ss), {
+    senderId: '0711111111', senderName: 'Ana', foodType: 'Plicuri', quantity: 1, paymentSource: 'Din_Casa', channel: 'Chat'
+  });
+  env.ctx.logDonationEntry_(env.ss, {
+    senderId: '40700000000', senderName: 'Ion', tipMiscare: 'Donatie', sumaRon: 100, sursaPlata: 'Revolut', autorizat: true, confirmat: true
+  });
+
+  // Neighbor reports Mișu is away wandering ("nu e pe la scară, a plecat la plimbare")
+  env.setGeminiResponder(() => ({ intent: 'STATUS_PREZENTA', actiune_confirmata: true, prezent: false, reply: '' }));
+  const awayRes = env.post({ text: 'Mișu nu e pe la scară, a plecat la plimbare prin cartier', senderId: '0722222222', senderName: 'Vlad', isGroup: true });
+  assert(awayRes.ok === true && awayRes.reply.includes('plecat la plimbare'), 'Should confirm Plecat status: ' + awayRes.reply);
+
+  // Advance 20 hours -> watchdog MUST stay paused while Plecat!
+  env.setNow('2026-12-09T09:00:00');
+  const alertWhileAway = env.ctx.verificaSiAnuntaPeGrup();
+  assert(alertWhileAway.sent === false && alertWhileAway.reason === 'nothing_to_announce', 'Watchdog must pause while Plecat');
+
+  // Question ("e plecat Mișu?") must NOT change state
+  env.setGeminiResponder(() => ({ intent: 'STATUS_PREZENTA', actiune_confirmata: false, reply: '' }));
+  const qRes = env.post({ text: 'Mișu, unde e? E plecat?', senderId: '0733333333', senderName: 'Maria', isGroup: true });
+  assert(qRes.reply.includes('plecat la plimbare') && qRes.reply.includes('Vlad'), 'Status query should report Vlad marked him away: ' + qRes.reply);
+
+  // Neighbor reports Mișu returned ("s-a întors la ușă")
+  env.setGeminiResponder(() => ({ intent: 'STATUS_PREZENTA', actiune_confirmata: true, prezent: true, reply: '' }));
+  const backRes = env.post({ text: 'S-a întors Mișu, e la ușă!', senderId: '0733333333', senderName: 'Maria', isGroup: true });
+  assert(backRes.reply.includes('întors') && env.ctx.getPresenceState_().state === 'Prezent', 'Should restore Prezent state');
+});
+
 if (failures.length > 0) {
   console.error('\nTOTAL FAILURES:', failures.length);
   process.exit(1);
 }
-console.log('\nALL 14 STRESS TEST SUITES PASSED!');
+console.log('\nALL 16 STRESS TEST SUITES PASSED!');

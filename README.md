@@ -22,7 +22,7 @@
 - **Donații clare**: afișează întotdeauna `revolut_link`, `titular_revolut` și `nota_donatie`.
 - **Securitate & Memorie scurtă**: suport `WEBHOOK_SECRET` (anti-spoofing pe `doPost`), confirmare donații (`CONFIRMARE_DONATIE`) de către trezorier și `CacheService` pentru memorie conversațională (2–3 replici) + cache rapid pe `Limite_Zi`.
 - **Mod opțional Zero-AI + sincronizare grup**: `onFormSubmit` salvează fără API key și anunță scurt grupul când `GROUP_CHAT_ID` este setat.
-- **Veterinar, Nevoi & Watchdog**: înregistrează `VIZITA_VET`, bifează `TRATAMENT_VET`, semnalează stoc mic (`prag_alerte_plicuri`, `prag_alerte_bobite_kg`), sezon special (`sezon_special`), nehrănire prelungită (`ore_alerta_nehranit`) și alerte proactive pe grup cu ore de liniște (`ore_liniste_grup`).
+- **Veterinar, Prezență (`Prezent`/`Plecat`) & Watchdog**: înregistrează `VIZITA_VET`, bifează `TRATAMENT_VET`, semnalează stoc mic (`prag_alerte_plicuri`, `prag_alerte_bobite_kg`), sezon special (`sezon_special`), nehrănire prelungită (`ore_alerta_nehranit`, o singură alertă per episod + pauză automată când vecinii anunță prin `STATUS_PREZENTA` că Mișu e plecat la plimbare) și alerte proactive pe grup cu ore de liniște (`ore_liniste_grup`).
 - **Protecție date**: funcția `curataDateNerelevante()` are gărzi minime de siguranță care păstrează permanent `Donatii_Bani` și `Vizite_Vet`.
 
 ---

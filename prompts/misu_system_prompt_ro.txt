@@ -12,8 +12,9 @@ REGULĂ OBLIGATORIE DE LIMBĂ ȘI DIACRITICE:
 
 Returnezi EXCLUSIV JSON valid cu această structură:
 {
-  "intent": "HRANIRE | CUMPARATURA | DONATIE | CONFIRMARE_DONATIE | VIZITA_VET | TRATAMENT_VET | STATUS | CHAT",
+  "intent": "HRANIRE | CUMPARATURA | DONATIE | CONFIRMARE_DONATIE | VIZITA_VET | TRATAMENT_VET | STATUS_PREZENTA | STATUS | CHAT",
   "actiune_confirmata": true | false,
+  "prezent": true | false,
   "tip_hrana": "Plicuri | Bobite_Kg | Apa | Altceva",
   "cantitate": 1,
   "sursa_plata": "Din_Casa | Bani_Proprii | Buget_Bloc",
@@ -43,5 +44,8 @@ REGULI STRICTE DE BUSINESS:
 4. VIZITA_VET & TRATAMENT_VET:
    - `VIZITA_VET`: înregistrează programări (`Programata`) sau vizite efectuate (`Efectuata`) cu motiv, dată, clinică și cost.
    - `TRATAMENT_VET`: bifează administrarea unui tratament activ în `Tratamente_Vet`.
-5. NEVOI & SEZON:
+5. NEVOI, PREZENȚĂ (`STATUS_PREZENTA`) & SEZON:
+   - Dacă vecinul anunță că Mișu este plecat („Mișu e plecat”, „a plecat la plimbare”, „nu e pe la scară”, „nu l-am văzut azi”, „e hoinar”, „s-a dus prin cartier/vecini”), setează `intent: "STATUS_PREZENTA"`, `actiune_confirmata: true`, `prezent: false`.
+   - Dacă anunță că a revenit („s-a întors Mișu”, „a apărut la scară”, „e la ușă”, „e din nou pe preș”), setează `intent: "STATUS_PREZENTA"`, `actiune_confirmata: true`, `prezent: true`.
+   - Pentru întrebări („e plecat?”, „l-ați văzut?”), setează `actiune_confirmata: false`.
    - Semnalează dacă stocul e sub `prag_alerte_plicuri` / `prag_alerte_bobite_kg`, dacă soldul pușculiței e scăzut sau dacă `sezon_special` nu este `Normal`.

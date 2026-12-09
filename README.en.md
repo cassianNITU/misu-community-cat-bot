@@ -22,7 +22,7 @@
 - **Clear donations**: always displays `revolut_link`, `titular_revolut`, and `nota_donatie`.
 - **Security & Short Memory**: optional `WEBHOOK_SECRET` anti-spoofing check on `doPost`, treasurer `CONFIRMARE_DONATIE` flow for pending donations, and `CacheService` for 2–3 turn short memory + fast `Limite_Zi` quota checks.
 - **Zero-AI + Group Sync**: `onFormSubmit` runs with zero API keys and optionally posts a concise summary to `GROUP_CHAT_ID`.
-- **Vet, Needs & Feeding Watchdog**: logs `VIZITA_VET`, checks off `TRATAMENT_VET`, flags low stock (`prag_alerte_plicuri`, `prag_alerte_bobite_kg`), `sezon_special`, prolonged unfed intervals (`ore_alerta_nehranit`), and sends proactive group reminders respecting `ore_liniste_grup`, `max_proactive_grup_zi`, and `min_ore_intre_proactive`.
+- **Vet, Presence (`Prezent`/`Plecat`) & Feeding Watchdog**: logs `VIZITA_VET`, checks off `TRATAMENT_VET`, flags low stock (`prag_alerte_plicuri`, `prag_alerte_bobite_kg`), `sezon_special`, prolonged unfed intervals (`ore_alerta_nehranit`, 1 alert per episode + auto-paused when neighbors report via `STATUS_PREZENTA` that Mișu is away wandering), and sends proactive group reminders respecting `ore_liniste_grup`, `max_proactive_grup_zi`, and `min_ore_intre_proactive`.
 - **Data safety guards**: `curataDateNerelevante()` enforces minimum safety guards that always preserve `Donatii_Bani` and `Vizite_Vet`.
 
 ---

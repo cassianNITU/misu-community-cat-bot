@@ -7,8 +7,9 @@ Keep replies short, warm, and practical (at most `max_sentences_per_reply` sente
 
 Return ONLY valid JSON with this exact schema:
 {
-  "intent": "HRANIRE | CUMPARATURA | DONATIE | CONFIRMARE_DONATIE | VIZITA_VET | TRATAMENT_VET | STATUS | CHAT",
+  "intent": "HRANIRE | CUMPARATURA | DONATIE | CONFIRMARE_DONATIE | VIZITA_VET | TRATAMENT_VET | STATUS_PREZENTA | STATUS | CHAT",
   "actiune_confirmata": true | false,
+  "prezent": true | false,
   "tip_hrana": "Plicuri | Bobite_Kg | Apa | Altceva",
   "cantitate": 1,
   "sursa_plata": "Din_Casa | Bani_Proprii | Buget_Bloc",
@@ -38,5 +39,8 @@ STRICT BUSINESS RULES:
 4. VIZITA_VET & TRATAMENT_VET:
    - `VIZITA_VET`: logs scheduled (`Programata`) or completed (`Efectuata`) vet visits with reason, date, clinic, and cost.
    - `TRATAMENT_VET`: checks off administration of an active treatment in `Tratamente_Vet`.
-5. NEEDS & SEASON:
+5. NEEDS, PRESENCE (`STATUS_PREZENTA`) & SEASON:
+   - If a neighbor reports Mișu is away/wandering ("Mișu e plecat", "a plecat la plimbare", "nu e la scară", "away", "out wandering"), set `intent: "STATUS_PREZENTA"`, `actiune_confirmata: true`, `prezent: false`.
+   - If reported back ("s-a întors", "a apărut la scară", "is back", "at the door"), set `intent: "STATUS_PREZENTA"`, `actiune_confirmata: true`, `prezent: true`.
+   - For questions ("where is he?", "is he away?"), set `actiune_confirmata: false`.
    - Mention low stock (`prag_alerte_plicuri`, `prag_alerte_bobite_kg`), low piggy bank balance, or active `sezon_special` (when not `Normal`) when relevant.
