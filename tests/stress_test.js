@@ -680,6 +680,29 @@ runTest('14. WEBHOOK_SECRET anti-spoofing + short CacheService conversation memo
     'syncReply: true must not trigger outbound WHATSAPP_API_URL push');
 });
 
+runTest('15. 0-token HELP shortcut (misu ajutor / comenzi / ce stii sa faci)', () => {
+  const env = createGasEnv();
+  env.ctx.setupSheets();
+
+  const helpQueries = [
+    { text: 'Misu, ajutor!', isGroup: true },
+    { text: '@mishu comenzi', isGroup: true },
+    { text: 'Mișu ce știi să faci?', isGroup: true },
+    { text: 'meniu misu', isGroup: true },
+    { text: '/help', isGroup: false }
+  ];
+  for (const q of helpQueries) {
+    const r = env.post({ text: q.text, senderId: '0788888881', isGroup: q.isGroup });
+    assert(r.ok === true && r.intent === 'HELP' && r.tokensUsed === 0, 'Help shortcut should use 0 tokens for: ' + q.text);
+    assert(r.reply.includes('Revolut:') && r.reply.includes('Tabel transparent live:'), 'Help menu must include Revolut and Sheet link');
+  }
+  assert(env.geminiCallCount() === 0, 'Help shortcut must make 0 Gemini calls');
+
+  // Medical message containing "ajutor" must still go to Gemini, not help menu
+  const vetMsg = env.post({ text: 'Mișu are nevoie de ajutor la vet', senderId: '0788888881', isGroup: true });
+  assert(vetMsg.intent !== 'HELP' && env.geminiCallCount() === 1, 'Real message containing ajutor must route to Gemini');
+});
+
 if (failures.length > 0) {
   console.error('\nTOTAL FAILURES:', failures.length);
   process.exit(1);

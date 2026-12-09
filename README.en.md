@@ -11,6 +11,7 @@
 - **Ultra-low cost (0 tokens on noise)**:
   - In groups, responds **only when mentioned** (`misu`, `Misu`, `mișu`, `Mișu`, `mishu`, `Mishu` — normalized via `stripDiacritics` + `toLowerCase`) or when **replied to**.
   - Long off-topic messages (> `max_caractere_offtopic`) are rejected before calling Gemini.
+  - Instant **`misu help`** / **`misu menu`** / **`misu ajutor`** command returns the capabilities guide and public Sheet link using **0 tokens**.
   - Daily per-user AI message quota (`limita_mesaje_zi_user`, tracked in `Limite_Zi`).
   - **Optional Zero-AI mode**: neighbors can log feedings, donations, or vet actions via a Google Form (`onFormSubmit`) with zero Gemini API calls.
 - **Anti-duplicate feeding**: logs `HRANIRE` only on confirmed actions (never on questions or guesses) and blocks duplicates within `fereastra_anti_duplicat_min` (default 15 minutes).

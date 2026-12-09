@@ -11,6 +11,7 @@
 - **Costuri aproape zero (0 tokeni pe zgomot)**:
   - Pe grup răspunde **doar la menționare** (`misu`, `Misu`, `mișu`, `Mișu`, `mishu`, `Mishu` — normalizate cu `stripDiacritics` + `toLowerCase`) sau la **reply** către bot.
   - Mesajele lungi off-topic (> `max_caractere_offtopic`) sunt filtrate înainte de Gemini.
+  - Comanda rapidă **`misu ajutor`** / **`misu comenzi`** / **`ce știi să faci`** afișează instant ghidul și link-ul Sheet-ului cu **0 tokeni**.
   - Limită zilnică configurabilă pe utilizator (`limita_mesaje_zi_user`, stocată în `Limite_Zi`).
   - **Mod opțional Zero-AI**: vecinii pot raporta hrăniri, donații sau vizite vet printr-un simplu Google Form (`onFormSubmit`), fără nicio cheie Gemini.
 - **Anti-duplicat la hrănire**: înregistrează `HRANIRE` doar la acțiune confirmată (nu la întrebări/presupuneri) și blochează dublările în fereastra `fereastra_anti_duplicat_min` (implicit 15 minute).

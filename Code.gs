@@ -165,6 +165,19 @@ function doPost(e) {
       return jsonResponse_({ ok: true, ignored: true, reason: 'daily_limit_exceeded', tokensUsed: 0, reply: reply });
     }
 
+    // 3.5) Cheap shortcut (0 tokens): instant help / capabilities menu
+    if (isHelpRequest_(text, cfg.bot_name_variants)) {
+      const helpReply = buildHelpReply_(cfg, lang);
+      maybeSendReply_(incoming, helpReply);
+      return jsonResponse_({
+        ok: true,
+        intent: 'HELP',
+        tokensUsed: 0,
+        este_autorizat_pusculita: isAuthorizedTreasurer_(incoming.senderId, cfg.id_autorizat_pusculita),
+        reply: helpReply
+      });
+    }
+
     // 4) Deterministic phone/ID authorization for piggy bank deductions
     const esteAutorizatPusculita = isAuthorizedTreasurer_(incoming.senderId, cfg.id_autorizat_pusculita);
 
@@ -1425,6 +1438,42 @@ function hasRelevantKeywords_(text) {
     }
   }
   return false;
+}
+
+function isHelpRequest_(text, variants) {
+  let norm = stripDiacritics_(String(text || '')).toLowerCase().trim();
+  const list = Array.isArray(variants) && variants.length > 0 ? variants : DEFAULT_CONFIG.bot_name_variants;
+  const seen = {};
+  for (let i = 0; i < list.length; i++) {
+    const v = stripDiacritics_(String(list[i])).toLowerCase().trim();
+    if (!v || seen[v]) continue;
+    seen[v] = true;
+    const escaped = v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    norm = norm.replace(new RegExp('(?:^|\\s)@?' + escaped + '(?=$|[\\s,.:;!?])', 'g'), ' ');
+  }
+  norm = norm.replace(/^\/+/, '').replace(/[,.:;!?()[\]"'🐾]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return /^(ajutor|comenzi|meniu|help|menu|info|start|ce stii( sa faci)?|ce poti( sa)? fac[ei]|ce face( botul)?|cum te folosesc|cum functionez[ia])$/.test(norm);
+}
+
+function buildHelpReply_(cfg, lang) {
+  if (lang === 'en') {
+    return [
+      '🐾 Hi! I am Mișu, the community cat bot. Mention "Mișu" in the group or reply to me:',
+      '• Feeding: "Mișu, I gave him a pouch from home" (or "from my own money") | Check: "Did Mișu eat?"',
+      '• Stock & Budget: "Mișu, what is the stock?" | "How much is in the piggy bank?"',
+      '• Donations: "Mișu, how do I donate?" — Revolut: ' + cfg.revolut_link + ' (' + cfg.titular_revolut + ')',
+      '• Vet & Treatments: "Mișu, vet visit tomorrow" | "I gave his drops today"',
+      '📊 Live transparent sheet: ' + cfg.link_sheet_public
+    ].join('\n');
+  }
+  return [
+    '🐾 Miau! Sunt Mișu, asistentul pisoiului din bloc. Menționează-mă cu „Mișu” sau dă Reply la mesajul meu:',
+    '• Hrănire: „Mișu, i-am dat un plic din casă” (sau „din banii mei”) | Întrebare: „A mâncat azi?”',
+    '• Stoc & Pușculiță: „Mișu, ce stoc avem?” | „Câți bani mai sunt?”',
+    '• Donații: „Mișu, cum pot să donez?” — Revolut: ' + cfg.revolut_link + ' (' + cfg.titular_revolut + ')',
+    '• Veterinar & Tratament: „Mișu, am programat vet mâine” | „I-am pus picăturile azi”',
+    '📊 Tabel transparent live: ' + cfg.link_sheet_public
+  ].join('\n');
 }
 
 function resolveLanguage_(text, cfg) {
