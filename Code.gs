@@ -820,7 +820,7 @@ function buildCompactSystemPrompt_(cfg, snapshot, incoming, lang, hasMentionOrRe
     '"motiv_vet":string,"data_vet":string,"clinica_vet":string,"status_vet":"Programata|Efectuata|Anulata",',
     '"nume_tratament":string,"actiune_tratament":"administrate|start|update|complete|cancel","doza_frecventa":string,"zile_tratament":number,"data_start_tratament":string,"data_sfarsit_tratament":string}',
     'Rules:',
-    '1) HRANIRE: set actiune_confirmata=true ONLY if user explicitly confirms Mișu was ALREADY fed (never for questions/guesses like "did he eat?"). Target is 2 meals/day (see mese_azi in State).',
+    '1) HRANIRE: set actiune_confirmata=true if user confirms Mișu was ALREADY fed OR explicitly sees fresh food in his bowl ("are pateu/mâncare în castron", never for questions like "did he eat?"). Target is 2 meals/day (see mese_azi in State).',
     '2) 2 food sources: Din_Casa (ONLY if user explicitly mentions shared stock: din stoc, din rezerva, cutia de pe scară, din casă), Bani_Proprii (DEFAULT if stock is NOT mentioned, or brought from home / de acasă / din banii mei).',
     '3) Money is managed privately inside the Revolut Group Pocket — the bot never tracks money, balances, or personal Revolut links.',
     '4) CERERE_POCKET: Use intent="CERERE_POCKET" whenever a user asks how to donate, asks about money/piggy bank/Revolut, or requests access/invite to Mișu\'s Revolut Group Pocket.',
@@ -984,7 +984,27 @@ function executeActionAndBuildReply_(ss, cfg, incoming, ai, isAdmin, lang) {
     if (intent === 'STATUS_PREZENTA') {
       if (ai.actiune_confirmata) {
         const isBack = ai.prezent !== false;
+        let bowlFeedRes = null;
+        const bowlFood = isBack ? extractBowlFoodMention_(incoming.text) : null;
+        if (bowlFood) {
+          bowlFeedRes = handleConfirmedFeeding_(ss, cfg, {
+            senderId: incoming.senderId,
+            senderName: incoming.senderName,
+            foodType: bowlFood,
+            quantity: 1,
+            paymentSource: hasExplicitSharedStockMention_(incoming.text) ? 'Din_Casa' : 'Bani_Proprii',
+            channel: incoming.isGroup ? 'Group' : 'Private',
+            notes: incoming.text.slice(0, 120),
+            antiDuplicateWindowMin: Math.max(toNumber_(cfg.fereastra_anti_duplicat_min, 15), 120)
+          });
+        }
         setPresenceState_(isBack, incoming.senderName, incoming.text.slice(0, 100), ss);
+        if (bowlFeedRes && !bowlFeedRes.duplicate) {
+          const targetMeals = Math.max(1, toNumber_(cfg.mese_recomandate_zi, 2));
+          return lang === 'en'
+            ? `🟢 Marked Mișu present and logged ${bowlFood} (${bowlFeedRes.todayFeedings}/${targetMeals} meals today).`
+            : `🟢 L-am trecut pe Mișu Prezent și am notat și masa (${bowlFood}, ${bowlFeedRes.todayFeedings}/${targetMeals} mese azi).`;
+        }
         if (ai.reply) return ai.reply;
         return isBack
           ? (lang === 'en'
@@ -1049,7 +1069,9 @@ function executeActionAndBuildReply_(ss, cfg, incoming, ai, isAdmin, lang) {
 function handleConfirmedFeeding_(ss, cfg, opts) {
   const hrSheet = ss.getSheetByName(SHEET_TABS.HRANIRE);
   const now = new Date();
-  const windowMin = toNumber_(cfg.fereastra_anti_duplicat_min, 15);
+  const windowMin = opts.antiDuplicateWindowMin !== undefined
+    ? toNumber_(opts.antiDuplicateWindowMin, 15)
+    : toNumber_(cfg.fereastra_anti_duplicat_min, 15);
 
   // Anti-duplicate check within Fereastra_Anti_Duplicat_Min
   const lastFeed = getLastConfirmedFeeding_(ss);
@@ -2912,6 +2934,21 @@ function normalizePaymentSource_(val) {
     return 'Din_Casa';
   }
   return 'Bani_Proprii';
+}
+
+function extractBowlFoodMention_(text) {
+  const norm = stripDiacritics_(String(text || '')).toLowerCase();
+  if (!norm || /\b(nu are|fara|gol|goala|terminat|lipseste|mancat tot)\b/.test(norm)) {
+    return null;
+  }
+  const hasBowlContext = /\b(in castron|castronul|in bol|bolul)\b/.test(norm) ||
+    /\bare\s+(?:deja\s+)?(?:pateu|plic|plicuri|bobite|bobitze|boabe|conserva|mancare|hrana|papa|papica)\b/.test(norm);
+  if (!hasBowlContext) return null;
+  if (/\bpateu\b/.test(norm)) return 'Pateu';
+  if (/\bconserva\b/.test(norm)) return 'Conserva';
+  if (/\b(bobite|bobitze|boabe)\b/.test(norm)) return 'Bobite_Kg';
+  if (/\b(plic|plicuri|mancare|hrana|papa|papica)\b/.test(norm)) return 'Plicuri';
+  return null;
 }
 
 function normalizeFoodType_(val) {

@@ -1273,8 +1273,46 @@ runTest('28. Oracle Web UI: doGet?action=dashboard JSON, WEBHOOK_SECRET guard, &
   assert(cfgRes.ok === true && cfgRes.link_dashboard_public === 'https://misu.158.101.178.78.nip.io', 'applyDashboardLinkConfig must succeed');
 });
 
+runTest('29. Combined presence + bowl food observation ("Are pateu in castron") logs Prezent + HRANIRE with 2h dedupe', () => {
+  const env = createGasEnv({ startTime: '2026-12-11T08:35:00' });
+  env.ctx.setupSheets();
+
+  // Gemini classifies combined message as STATUS_PREZENTA -> server still logs both Prezent AND Pateu (1/2)
+  env.setGeminiResponder(() => ({
+    intent: 'STATUS_PREZENTA', actiune_confirmata: true, prezent: true, reply: 'L-am notat prezent!'
+  }));
+  const r1 = env.post({
+    text: 'Mișu este la căsuță la scara. Are pateu în castron.',
+    senderId: '0711111111',
+    senderName: 'Vecin1',
+    isGroup: true
+  });
+  assert(r1.reply.includes('Prezent') && r1.reply.includes('Pateu') && r1.reply.includes('1/2'), 'Combined bowl observation must log Prezent + Pateu 1/2: ' + r1.reply);
+  assert(env.ctx.getTodayFeedingCount_(env.ss) === 1, 'Today feeding count must be 1');
+
+  // 45 min later, another neighbor repeats passive bowl observation -> must NOT double-count (< 2h window)
+  env.advanceMinutes(45);
+  const r2 = env.post({
+    text: 'Mișu e tot la căsuță, are pateu în castron.',
+    senderId: '0722222222',
+    senderName: 'Vecin2',
+    isGroup: true
+  });
+  assert(env.ctx.getTodayFeedingCount_(env.ss) === 1, 'Repeated passive bowl observation within 2h must not double-count');
+
+  // Empty bowl negative ("are castronul gol, nu are mâncare") -> must NOT log feeding
+  env.advanceHours(5);
+  const r3 = env.post({
+    text: 'Mișu e la căsuță, are castronul gol, nu are mâncare.',
+    senderId: '0733333333',
+    senderName: 'Vecin3',
+    isGroup: true
+  });
+  assert(env.ctx.getTodayFeedingCount_(env.ss) === 1, 'Empty bowl message must not log feeding');
+});
+
 if (failures.length > 0) {
   console.error('\nTOTAL FAILURES:', failures.length);
   process.exit(1);
 }
-console.log('\nALL 28 STRESS TEST SUITES PASSED!');
+console.log('\nALL 29 STRESS TEST SUITES PASSED!');
